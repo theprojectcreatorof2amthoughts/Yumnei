@@ -51,6 +51,9 @@ def install(args: argparse.Namespace) -> None:
         fail(f"kernel image not found: {kernel}")
     if not (rootfs / "etc/os-release").is_file():
         fail("rootfs does not look like a Yumnei root filesystem (missing etc/os-release)")
+    grub_install = shutil.which("grub-install")
+    if not grub_install:
+        fail("grub-install is unavailable; install GRUB EFI before modifying target filesystems")
     if not args.yes:
         print("TARGET ROOT:", root)
         print("TARGET EFI: ", esp)
@@ -79,17 +82,13 @@ def install(args: argparse.Namespace) -> None:
         encoding="utf-8",
     )
 
-    grub_install = shutil.which("grub-install")
-    if grub_install:
-        result = subprocess.run(
+    result = subprocess.run(
             [grub_install, "--target=x86_64-efi", "--efi-directory", str(esp),
              "--boot-directory", str(boot), "--bootloader-id=Yumnei", "--no-nvram"],
             text=True, capture_output=True,
         )
-        if result.returncode:
-            fail("grub-install failed: " + (result.stderr.strip() or result.stdout.strip()))
-    else:
-        fail("files were staged but grub-install is unavailable; install GRUB EFI and rerun")
+    if result.returncode:
+        fail("grub-install failed: " + (result.stderr.strip() or result.stdout.strip()))
 
     print("Yumnei files staged and GRUB EFI installed.")
     print("WARNING: this kernel build is still a Multiboot2 smoke test. It does not")
