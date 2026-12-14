@@ -57,43 +57,34 @@ static const char *memory_type_name(uint32_t type){
     switch(type){case 1:return "available";case 2:return "reserved";case 3:return "ACPI-reclaimable";case 4:return "ACPI-NVS";case 5:return "bad";default:return "unknown";}
 }
 static int parse_multiboot2_memory_map(uint32_t address){
-    serial_print("MMAP: A entry\n");
     if(!address||(address&7u)||(uint64_t)address+sizeof(struct mb2_info_header)>BOOTSTRAP_IDENTITY_LIMIT){
         serial_print("Yumnei: invalid Multiboot2 information address.\n");return -1;
     }
-    serial_print("MMAP: B info pointer accepted\n");
     const struct mb2_info_header *info=(const struct mb2_info_header *)(uintptr_t)address;
     uint32_t total=info->total_size;
-    serial_print("MMAP: C header read\n");
     if(total<16u||total>MB2_MAX_INFO_SIZE||(uint64_t)address+total>BOOTSTRAP_IDENTITY_LIMIT){
         serial_print("Yumnei: invalid Multiboot2 information size.\n");return -1;
     }
     const uint8_t *bytes=(const uint8_t *)(uintptr_t)address;
     uint32_t offset=8,usable=0,regions=0;int found_map=0,found_end=0;
     while(offset<=total-8u){
-        serial_print("MMAP: D tag pointer\n");
         const struct mb2_tag *tag=(const struct mb2_tag *)(bytes+offset);
         uint32_t tag_type=tag->type;
         uint32_t tag_size=tag->size;
-        serial_print("MMAP: E tag header read\n");
         if(tag_size<8u||tag_size>total-offset){serial_print("MMAP: invalid tag bounds\n");return -1;}
         if(tag_type==MB2_TAG_END){if(tag_size!=8u)return -1;found_end=1;break;}
         if(tag_type==MB2_TAG_MMAP){
-            serial_print("MMAP: F mmap tag found\n");
             const uint8_t *map_bytes=bytes+offset;
             uint32_t map_size=read_le32(map_bytes+4u);
             uint32_t entry_size=read_le32(map_bytes+8u);
-            serial_print("MMAP: G mmap header read\n");
             if(map_size<16u||entry_size<sizeof(struct mb2_mmap_entry)||(map_size-16u)%entry_size)return -1;
             found_map=1;uint32_t count=(map_size-16u)/entry_size;
             const uint8_t *entries=map_bytes+16u;
             for(uint32_t i=0;i<count;i++){
-                serial_print("MMAP: H entry pointer\n");
                 const uint8_t *raw=entries+(size_t)i*entry_size;
                 uint64_t base=read_le64(raw);
                 uint64_t length=read_le64(raw+8u);
                 uint32_t type=read_le32(raw+16u);
-                serial_print("MMAP: I entry fields read\n");
                 serial_print("  mmap region ");serial_u32(regions);
                 serial_print(": type=");serial_print(memory_type_name(type));
                 serial_print(", base-low=");serial_u32((uint32_t)base);
