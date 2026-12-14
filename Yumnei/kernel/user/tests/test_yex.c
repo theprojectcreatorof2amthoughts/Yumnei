@@ -15,17 +15,17 @@ int main(void)
     struct yn_yex_image image;
     memcpy(file, "YEX1", 4);
     put16(file+4, 1); put16(file+6, 80); put16(file+8, 1);
-    put64(file+16, sizeof(file));
-    put64(file+24, 80); put64(file+32, 4);
-    put64(file+40, 84); put64(file+48, 0);
-    put64(file+56, 0); put32(file+64, 0); put32(file+68, 65536);
+    put64(file+12, sizeof(file));
+    put64(file+20, 80); put64(file+28, 4);
+    put64(file+36, 84); put64(file+44, 0);
+    put64(file+52, 0); put32(file+60, 0); put32(file+64, 65536);
     file[80]=0xC3; /* ret */
     assert(yn_yex_validate(file, sizeof(file), &image) == 0);
     assert(image.code == file+80 && image.header->entry_offset == 0);
     assert(yn_yex_validate(file, sizeof(file)-1, &image) != 0);
     file[0]='E';
     assert(yn_yex_validate(file, sizeof(file), &image) != 0);
-    file[0]='Y'; put64(file+32, UINT64_MAX);
+    file[0]='Y'; put64(file+28, UINT64_MAX);
     assert(yn_yex_validate(file, sizeof(file), &image) != 0);
     puts("Yumnei YEX header validation tests passed");
     return 0;
