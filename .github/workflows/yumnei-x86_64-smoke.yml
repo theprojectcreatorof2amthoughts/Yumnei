@@ -43,3 +43,11 @@ jobs:
           fi
           cat qemu-smoke.log
           grep -q "Yumnei: x86-64 bootstrap smoke test passed." qemu-smoke.log
+
+      - name: Upload QEMU diagnostic log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yumnei-qemu-smoke-log
+          path: Yumnei/qemu-smoke.log
+          if-no-files-found: ignore
