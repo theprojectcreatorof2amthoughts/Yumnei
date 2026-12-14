@@ -18,7 +18,7 @@
 extern uint64_t boot_gdt[];
 extern uint64_t boot_pml4[];
 extern uint64_t boot_pdpt[];
-extern void yn_int80_stub(void);
+extern void yn_int80_stub(void);\nextern void yn_fault_halt(void);
 extern void yn_enter_user(uint64_t entry,uint64_t stack);
 extern void yn_console_write(const char *data,size_t length);
 
@@ -101,7 +101,7 @@ static int map_user_region(void){
 int yn_user_init(void){
     memset(&tss,0,sizeof(tss));memset(idt,0,sizeof(idt));
     load_tss_descriptor();
-    set_gate(0x80,yn_int80_stub,0xee); /* present, DPL3, interrupt gate */
+    for(unsigned vector=0;vector<256u;vector++)set_gate(vector,yn_fault_halt,0x8e);\n    set_gate(0x80,yn_int80_stub,0xee); /* present, DPL3, interrupt gate */
     struct idt_pointer pointer={(uint16_t)(sizeof(idt)-1u),(uint64_t)(uintptr_t)idt};
     __asm__ volatile("lidt %0"::"m"(pointer));
     return map_user_region();
