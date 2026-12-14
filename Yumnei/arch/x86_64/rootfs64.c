@@ -6,8 +6,8 @@
 #include <string.h>
 
 #define SECTOR_SIZE 512u
-#define ROOTFS_MAX_FILE 131072u
-#define OVERLAY_FILES 8u
+#define ROOTFS_MAX_FILE (1024u * 1024u + 80u)
+#define OVERLAY_FILES 4u
 #define OVERLAY_NAME 64u
 #define OVERLAY_TOTAL (OVERLAY_FILES * ROOTFS_MAX_FILE)
 
