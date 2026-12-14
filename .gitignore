@@ -1,9 +1,9 @@
 *.o
 
 APPCOMPILEFOLDER/
-/ZaytoonOS/build/
-/ZaytoonOS/krnl.elf
-/ZaytoonOS/zaytoonos.iso
-/ZaytoonOS/zaytoonos-data.img
-/ZaytoonOS/zaytoonos-hdd.img
-/ZaytoonOS/appcompiler/*.builder
+/Yumnei/build/
+/Yumnei/krnl.elf
+/Yumnei/yumnei.iso
+/Yumnei/yumnei-data.img
+/Yumnei/yumnei-hdd.img
+/Yumnei/appcompiler/*.builder
