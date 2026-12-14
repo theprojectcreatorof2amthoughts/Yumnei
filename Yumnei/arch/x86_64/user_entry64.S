@@ -4,6 +4,7 @@
 yn_enter_user:
     /* Save the kernel continuation; syscall exit returns here. */
     movq %rsp, yn_user_kernel_rsp(%rip)
+    xorq %rax, %rax
     movw $0x1b, %ax
     movw %ax, %ds
     movw %ax, %es
@@ -15,6 +16,7 @@ yn_enter_user:
     popq %rax
     andq $~0x200, %rax
     pushq %rax
+    xorq %rax, %rax
     movw $0x23, %ax
     pushq %rax
     pushq %rdi
