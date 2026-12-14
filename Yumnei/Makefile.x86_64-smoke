@@ -58,7 +58,7 @@ demo-yex: rootfs
 	$(PYTHON) tools/mkhello_yex.py $(ROOTFS_DIR)/home/root/test.yex
 
 demo-disk: $(OUT) demo-yex
-	$(PYTHON) tools/create_boot_disk.py --overwrite --rootfs $(ROOTFS_DIR) $(DISK_IMAGE) $(OUT) ../iso/boot/grub/grub.cfg
+	$(PYTHON) tools/create_boot_disk.py --data-only --overwrite --rootfs $(ROOTFS_DIR) $(DISK_IMAGE) $(OUT) ../iso/boot/grub/grub.cfg
 
 run: iso disk
 	qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -cdrom $(ISO) \
