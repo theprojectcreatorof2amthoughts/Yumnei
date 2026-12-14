@@ -59,7 +59,8 @@ _start64:
 
     /* Enable PAE, load CR3, set EFER.LME, then enable paging. */
     movl %cr4, %eax
-    orl $0x20, %eax
+    /* Long-mode paging uses 2 MiB PDEs; enable both PAE and PSE. */
+    orl $0x30, %eax
     movl %eax, %cr4
     movl $boot_pml4, %eax
     movl %eax, %cr3
