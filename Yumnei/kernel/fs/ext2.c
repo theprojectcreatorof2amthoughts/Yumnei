@@ -137,12 +137,23 @@ static int file_block(struct yn_ext2 *fs, const struct yn_ext2_inode *inode,
         return *physical && *physical < fs->blocks_count ? 0 : -1;
     }
     logical -= EXT2_DIRECT_BLOCKS;
-    if (!inode->blocks[EXT2_IND_BLOCK]) return -1;
-    uint8_t indirect[4096];
-    if (block_read(fs, inode->blocks[EXT2_IND_BLOCK], indirect) != 0) return -1;
     uint32_t per_block = fs->block_size / 4u;
-    if (logical >= per_block) return -1; /* double/triple indirect are not implemented */
-    *physical = rd32(indirect + logical * 4u);
+    uint8_t indirect[4096];
+    if (logical < per_block) {
+        if (!inode->blocks[EXT2_IND_BLOCK] ||
+            block_read(fs, inode->blocks[EXT2_IND_BLOCK], indirect) != 0) return -1;
+        *physical = rd32(indirect + logical * 4u);
+        return *physical && *physical < fs->blocks_count ? 0 : -1;
+    }
+
+    /* Follow the ext2 double-indirect tree for ordinary multi-hundred-KiB binaries. */
+    logical -= per_block;
+    if (!inode->blocks[13] || logical >= per_block * per_block ||
+        block_read(fs, inode->blocks[13], indirect) != 0) return -1;
+    uint32_t second = rd32(indirect + (logical / per_block) * 4u);
+    if (!second || second >= fs->blocks_count ||
+        block_read(fs, second, indirect) != 0) return -1;
+    *physical = rd32(indirect + (logical % per_block) * 4u);
     return *physical && *physical < fs->blocks_count ? 0 : -1;
 }
 
