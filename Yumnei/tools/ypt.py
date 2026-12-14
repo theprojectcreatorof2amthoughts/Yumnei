@@ -390,8 +390,10 @@ def cmd_search(args: argparse.Namespace) -> None:
 
 
 def resolve_dependencies(name: str, packages: list[dict], visiting=None, resolved=None) -> list[dict]:
-    visiting = visiting or set()
-    resolved = resolved or []
+    if visiting is None:
+        visiting = set()
+    if resolved is None:
+        resolved = []
     by_name = {}
     for item in packages:
         by_name.setdefault(item["name"], item)
@@ -404,7 +406,7 @@ def resolve_dependencies(name: str, packages: list[dict], visiting=None, resolve
         fail(f"package not found in configured repositories: {name}")
     visiting.add(name)
     for dependency in package.get("dependencies", []):
-        resolve_dependencies(dependency, packages, visiting, resolved)
+        resolved = resolve_dependencies(dependency, packages, visiting, resolved)
     visiting.remove(name)
     resolved.append(package)
     return resolved
@@ -473,6 +475,12 @@ def cmd_list(args: argparse.Namespace) -> None:
         print(f'{name} {item["version"]} [{item["architecture"]}]')
 
 
+def version_key(value: str):
+    import re
+    return tuple((0, int(part)) if part.isdigit() else (1, part.lower())
+                 for part in re.findall(r"\d+|[A-Za-z]+", value))
+
+
 def cmd_upgrade(args: argparse.Namespace) -> None:
     packages, _ = catalog(args, refresh=True)
     db = load_db(args.root.resolve())
@@ -481,7 +489,7 @@ def cmd_upgrade(args: argparse.Namespace) -> None:
         candidates = [p for p in packages if p["name"] == name]
         if not candidates:
             continue
-        latest = max(candidates, key=lambda p: tuple(int(x) if x.isdigit() else x for x in p["version"].replace("-", ".").split(".")))
+        latest = max(candidates, key=lambda p: version_key(p["version"]))
         if latest["version"] == installed["version"]:
             continue
         archive = download_package(latest, args.root.resolve() / DEFAULT_CACHE / "packages" /
