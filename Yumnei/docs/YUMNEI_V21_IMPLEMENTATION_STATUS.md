@@ -11,7 +11,7 @@ counted as a working OS feature.
 | --- | --- | --- |
 | Base system | Expanded rootfs staging with Yumnei identity, /exf, /ess, /etc, /var, root profile, package DB, repository config and init contract | x86-64 VFS, persistent root mount, process loader, PID 1, TTY, login and native shell |
 | ypt | HTTPS index download, Ed25519 index verification, archive SHA-256 checks, dependency ordering, package search/install/upgrade/remove/list, local package support | Native executable, kernel package capability, TLS library integration and atomic VFS transactions |
-| raex | Capability-based privilege contract and fail-closed design | Kernel credentials/capabilities, authentication, process creation and audit subsystem; no host sudo fallback |
+| raex | Capability bit definitions and kernel policy primitive with tests, plus authenticated privilege contract | Kernel credentials/capabilities, authentication, process creation and audit subsystem; no host sudo fallback |
 | network-core | Portable Ethernet II / IPv4 / UDP parser with bounds, checksum and fragmentation checks plus host tests | PCI, DMA, NIC driver, ARP, TCP, IPv4 routing, DHCP, DNS, sockets and kernel integration |
 | wifi-manager | Secure Wi-Fi profile CRUD utility; hidden passphrase input and mode-0600 profile database | Supported chipset driver, firmware, scanning/association, WPA2/WPA3 supplicant and network service |
 | tls-certificates | PEM import tool validates certificate blocks with OpenSSL and creates a package recipe | Reviewed CA bundle release, native TLS implementation, chain/hostname verification and update lifecycle |
@@ -26,7 +26,7 @@ counted as a working OS feature.
   are not native .yex applications.
 - raex intentionally has no fake implementation. It cannot safely elevate
   privileges until the kernel has a real credential and capability model.
-- The x86-64 boot target still validates Multiboot2 entry and memory-map
+- The capability primitive is not yet connected to process credentials, authentication, or a raex process-launch syscall. The x86-64 boot target still validates Multiboot2 entry and memory-map
   parsing, then halts. It does not mount a root filesystem or execute programs.
 - yumn-ins does not partition or format disks. It only copies to existing
   mounted filesystems and installs GRUB EFI. It prints a warning that the
