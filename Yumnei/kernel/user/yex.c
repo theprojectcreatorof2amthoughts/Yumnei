@@ -25,6 +25,8 @@ int yn_yex_validate(const void *file, size_t file_size,
         !range_valid(h->code_offset, h->code_size, file_size) ||
         !range_valid(h->data_offset, h->data_size, file_size) ||
         h->code_offset < h->header_size ||
+        h->code_offset > UINT64_MAX - h->code_size ||
+        h->data_offset > UINT64_MAX - h->data_size ||
         h->data_offset < h->code_offset + h->code_size)
         return -1;
     for (size_t i = 0; i < sizeof(h->reserved); ++i)
