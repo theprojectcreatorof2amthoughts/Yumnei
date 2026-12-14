@@ -60,18 +60,22 @@ def format_partition(image: pathlib.Path, root: pathlib.Path, filesystem_uuid: s
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build a bootable Yumnei hard-drive image.")
     parser.add_argument("--overwrite", action="store_true", help="replace the generated output image")
+    parser.add_argument("--data-only", action="store_true", help="create an ext2 root disk for an already-booted kernel (do not install BIOS GRUB)")
+    parser.add_argument("--rootfs", type=pathlib.Path, help="copy this staged Yumnei root filesystem into the ext2 partition")
     parser.add_argument("output", type=pathlib.Path)
     parser.add_argument("kernel", type=pathlib.Path)
     parser.add_argument("grub_config", type=pathlib.Path)
     args = parser.parse_args()
 
-    required_tools = ("grub-install", "mke2fs")
+    required_tools = ("mke2fs",) if args.data_only else ("grub-install", "mke2fs")
     missing = [tool for tool in required_tools if shutil.which(tool) is None]
     if missing:
         parser.error("missing required tools: " + ", ".join(missing))
     for path in (args.kernel, args.grub_config):
         if not path.is_file():
             parser.error(f"input file not found: {path}")
+    if args.rootfs is not None and not args.rootfs.is_dir():
+        parser.error(f"root filesystem directory not found: {args.rootfs}")
     if args.output.exists() and not args.overwrite:
         parser.error(f"refusing to overwrite existing image: {args.output}")
 
@@ -80,9 +84,12 @@ def main() -> int:
         temp = pathlib.Path(temp_dir)
         image = temp / "disk.img"
         root = temp / "root"
+        root.mkdir()
+        if args.rootfs is not None:
+            shutil.copytree(args.rootfs, root, dirs_exist_ok=True)
         boot = root / "boot"
         grub_dir = boot / "grub"
-        grub_dir.mkdir(parents=True)
+        grub_dir.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(args.kernel, boot / "krnl.elf")
         shutil.copyfile(args.grub_config, grub_dir / "grub.cfg")
 
@@ -92,27 +99,19 @@ def main() -> int:
 
         filesystem_uuid = str(uuid.uuid4())
         format_partition(image, root, filesystem_uuid)
-        run(
-            "grub-install",
-            "--target=i386-pc",
-            f"--boot-directory={boot}",
-            "--modules=part_msdos ext2 multiboot2",
-            "--recheck",
-            "--skip-fs-probe",
-            "--force",
-            str(image),
-        )
-        format_partition(image, root, filesystem_uuid)
-        run(
-            "grub-install",
-            "--target=i386-pc",
-            f"--boot-directory={boot}",
-            "--modules=part_msdos ext2 multiboot2",
-            "--recheck",
-            "--skip-fs-probe",
-            "--force",
-            str(image),
-        )
+        if not args.data_only:
+            run(
+                "grub-install",
+                "--target=i386-pc",
+                f"--boot-directory={boot}",
+                "--modules=part_msdos ext2 multiboot2",
+                "--recheck",
+                "--skip-fs-probe",
+                "--force",
+                str(image),
+            )
+            # grub-install adds its modules and configuration to the staged /boot tree.
+            format_partition(image, root, filesystem_uuid)
         os.replace(image, args.output)
 
     print(f"Created bootable disk image: {args.output}")

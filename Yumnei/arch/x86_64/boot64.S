@@ -59,7 +59,8 @@ _start64:
 
     /* Enable PAE, load CR3, set EFER.LME, then enable paging. */
     movl %cr4, %eax
-    orl $0x20, %eax
+    /* Long-mode paging uses 2 MiB PDEs; enable both PAE and PSE. */
+    orl $0x30, %eax
     movl %eax, %cr4
     movl $boot_pml4, %eax
     movl %eax, %cr3
@@ -103,11 +104,17 @@ long_mode_entry:
     hlt
     jmp 3b
 
-.align 8
+ .align 8
+.global boot_gdt
 boot_gdt:
     .quad 0
     .quad 0x00AF9A000000FFFF
     .quad 0x00CF92000000FFFF
+    .quad 0x00CFF2000000FFFF
+    .quad 0x00AFFA000000FFFF
+    .quad 0
+    .quad 0
+.global boot_gdt_end
 boot_gdt_end:
 boot_gdt_pointer:
     .word boot_gdt_end - boot_gdt - 1
@@ -115,9 +122,11 @@ boot_gdt_pointer:
 
 .section .bss
 .align 4096
+ .global boot_pml4
 boot_pml4:
     .skip 4096
 .align 4096
+.global boot_pdpt
 boot_pdpt:
     .skip 4096
 .align 4096

@@ -1,179 +1,211 @@
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
+#include "rootfs64.h"
+#include "user_exec64.h"
+#include "../../kernel/user/yex.h"
 
 #define MB2_BOOT_MAGIC 0x36d76289u
 #define MB2_TAG_END 0u
 #define MB2_TAG_MMAP 6u
 #define MB2_MAX_INFO_SIZE (1024u * 1024u)
 #define BOOTSTRAP_IDENTITY_LIMIT (1ull << 30)
+#define YEX_FILE_MAX (1024u * 1024u + 80u)
+#define SHELL_LINE_MAX 160u
+#define SHELL_ARGS 4u
 
 struct mb2_info_header { uint32_t total_size; uint32_t reserved; };
 struct mb2_tag { uint32_t type; uint32_t size; };
-struct mb2_mmap_tag {
-    uint32_t type;
-    uint32_t size;
-    uint32_t entry_size;
-    uint32_t entry_version;
-};
-struct mb2_mmap_entry {
-    uint64_t base;
-    uint64_t length;
-    uint32_t type;
-    uint32_t reserved;
-} __attribute__((packed));
+struct mb2_mmap_tag { uint32_t type,size,entry_size,entry_version; };
+struct mb2_mmap_entry { uint64_t base,length; uint32_t type,reserved; } __attribute__((packed));
 
-static inline void outb(uint16_t port, uint8_t value)
-{
-    __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
+static inline void outb(uint16_t port,uint8_t value){__asm__ volatile("outb %0,%1"::"a"(value),"Nd"(port));}
+static inline uint8_t inb(uint16_t port){uint8_t value;__asm__ volatile("inb %1,%0":"=a"(value):"Nd"(port));return value;}
+
+static void serial_init(void){
+    outb(0x3f9,0);outb(0x3fb,0x80);outb(0x3f8,3);outb(0x3f9,0);
+    outb(0x3fb,3);outb(0x3fa,0xc7);outb(0x3fc,0x0b);
 }
-static inline uint8_t inb(uint16_t port)
-{
-    uint8_t value;
-    __asm__ volatile ("inb %1, %0" : "=a"(value) : "Nd"(port));
-    return value;
+static void serial_write(char value){
+    for(uint32_t timeout=0;timeout<1000000;timeout++)if(inb(0x3fd)&0x20u)break;
+    outb(0x3f8,(uint8_t)value);
 }
-static void serial_init(void)
-{
-    outb(0x3f9, 0x00); outb(0x3fb, 0x80); outb(0x3f8, 0x03);
-    outb(0x3f9, 0x00); outb(0x3fb, 0x03); outb(0x3fa, 0xc7);
-    outb(0x3fc, 0x0b);
+static void serial_print(const char *text){
+    while(*text){if(*text=='\n')serial_write('\r');serial_write(*text++);}
 }
-static void serial_write(char value)
-{
-    for (uint32_t timeout = 0; timeout < 1000000; ++timeout)
-        if (inb(0x3fd) & 0x20u) break;
-    outb(0x3f8, (uint8_t)value);
+void yn_console_write(const char *data,size_t length){
+    if(!data)return;
+    for(size_t i=0;i<length;i++){if(data[i]=='\n')serial_write('\r');serial_write(data[i]);}
 }
-static void serial_print(const char *text)
-{
-    while (*text) {
-        if (*text == '\n') serial_write('\r');
-        serial_write(*text++);
+static char serial_read(void){
+    while(!(inb(0x3fd)&1u))__asm__ volatile("pause");
+    return (char)inb(0x3f8);
+}
+static uint32_t read_le32(const uint8_t *p){
+    return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);
+}
+static uint64_t read_le64(const uint8_t *p){
+    return (uint64_t)read_le32(p)|((uint64_t)read_le32(p+4u)<<32);
+}
+static void serial_u32(uint32_t value){
+    char digits[10];uint32_t count=0;
+    if(!value){serial_write('0');return;}
+    while(value&&count<sizeof(digits)){digits[count++]=(char)('0'+value%10u);value/=10u;}
+    while(count)serial_write(digits[--count]);
+}
+static const char *memory_type_name(uint32_t type){
+    switch(type){case 1:return "available";case 2:return "reserved";case 3:return "ACPI-reclaimable";case 4:return "ACPI-NVS";case 5:return "bad";default:return "unknown";}
+}
+static int parse_multiboot2_memory_map(uint32_t address){
+    serial_print("MMAP: A entry\n");
+    if(!address||(address&7u)||(uint64_t)address+sizeof(struct mb2_info_header)>BOOTSTRAP_IDENTITY_LIMIT){
+        serial_print("Yumnei: invalid Multiboot2 information address.\n");return -1;
     }
-}
-static void serial_hex64(uint64_t value)
-{
-    static const char digits[] = "0123456789ABCDEF";
-    for (int shift = 60; shift >= 0; shift -= 4)
-        serial_write(digits[(value >> shift) & 0x0fu]);
-}
-static void serial_u32(uint32_t value)
-{
-    char digits[10];
-    uint32_t count = 0;
-    if (!value) { serial_write('0'); return; }
-    while (value && count < sizeof(digits)) {
-        digits[count++] = (char)('0' + value % 10u);
-        value /= 10u;
+    serial_print("MMAP: B info pointer accepted\n");
+    const struct mb2_info_header *info=(const struct mb2_info_header *)(uintptr_t)address;
+    uint32_t total=info->total_size;
+    serial_print("MMAP: C header read\n");
+    if(total<16u||total>MB2_MAX_INFO_SIZE||(uint64_t)address+total>BOOTSTRAP_IDENTITY_LIMIT){
+        serial_print("Yumnei: invalid Multiboot2 information size.\n");return -1;
     }
-    while (count) serial_write(digits[--count]);
-}
-static const char *memory_type_name(uint32_t type)
-{
-    switch (type) {
-    case 1: return "available";
-    case 2: return "reserved";
-    case 3: return "ACPI-reclaimable";
-    case 4: return "ACPI-NVS";
-    case 5: return "bad";
-    default: return "unknown";
-    }
-}
-
-/* The bootstrap currently maps only the first GiB. Never dereference boot data outside it. */
-static int parse_multiboot2_memory_map(uint32_t physical_address)
-{
-    if (!physical_address || (physical_address & 7u) ||
-        (uint64_t)physical_address + sizeof(struct mb2_info_header) > BOOTSTRAP_IDENTITY_LIMIT) {
-        serial_print("Yumnei: invalid Multiboot2 information address.\n");
-        return -1;
-    }
-
-    const struct mb2_info_header *info =
-        (const struct mb2_info_header *)(uintptr_t)physical_address;
-    uint32_t total_size = info->total_size;
-    if (total_size < 16u || total_size > MB2_MAX_INFO_SIZE ||
-        (uint64_t)physical_address + total_size > BOOTSTRAP_IDENTITY_LIMIT) {
-        serial_print("Yumnei: invalid Multiboot2 information size.\n");
-        return -1;
-    }
-
-    const uint8_t *bytes = (const uint8_t *)(uintptr_t)physical_address;
-    uint32_t offset = 8u, usable_regions = 0, all_regions = 0;
-    int found_map = 0, found_end = 0;
-
-    while (offset <= total_size - 8u) {
-        const struct mb2_tag *tag = (const struct mb2_tag *)(bytes + offset);
-        if (tag->size < 8u || tag->size > total_size - offset) {
-            serial_print("Yumnei: malformed Multiboot2 tag bounds.\n");
-            return -1;
-        }
-        if (tag->type == MB2_TAG_END) {
-            if (tag->size != 8u) {
-                serial_print("Yumnei: malformed Multiboot2 end tag.\n");
-                return -1;
-            }
-            found_end = 1;
-            break;
-        }
-        if (tag->type == MB2_TAG_MMAP) {
-            const struct mb2_mmap_tag *map = (const struct mb2_mmap_tag *)tag;
-            if (map->size < 16u || map->entry_size < sizeof(struct mb2_mmap_entry) ||
-                (map->size - 16u) % map->entry_size) {
-                serial_print("Yumnei: malformed Multiboot2 memory map.\n");
-                return -1;
-            }
-            found_map = 1;
-            serial_print("Yumnei: Multiboot2 memory map (entry version ");
-            serial_u32(map->entry_version);
-            serial_print("):\n");
-
-            uint32_t entries = (map->size - 16u) / map->entry_size;
-            const uint8_t *entry_bytes = bytes + offset + 16u;
-            for (uint32_t i = 0; i < entries; ++i) {
-                const struct mb2_mmap_entry *entry =
-                    (const struct mb2_mmap_entry *)(entry_bytes + (size_t)i * map->entry_size);
-                serial_print("  base=0x"); serial_hex64(entry->base);
-                serial_print(" length=0x"); serial_hex64(entry->length);
-                serial_print(" type="); serial_u32(entry->type);
-                serial_print(" ("); serial_print(memory_type_name(entry->type));
-                serial_print(")\n");
-                ++all_regions;
-                if (entry->type == 1u) ++usable_regions;
+    const uint8_t *bytes=(const uint8_t *)(uintptr_t)address;
+    uint32_t offset=8,usable=0,regions=0;int found_map=0,found_end=0;
+    while(offset<=total-8u){
+        serial_print("MMAP: D tag pointer\n");
+        const struct mb2_tag *tag=(const struct mb2_tag *)(bytes+offset);
+        uint32_t tag_type=tag->type;
+        uint32_t tag_size=tag->size;
+        serial_print("MMAP: E tag header read\n");
+        if(tag_size<8u||tag_size>total-offset){serial_print("MMAP: invalid tag bounds\n");return -1;}
+        if(tag_type==MB2_TAG_END){if(tag_size!=8u)return -1;found_end=1;break;}
+        if(tag_type==MB2_TAG_MMAP){
+            serial_print("MMAP: F mmap tag found\n");
+            const uint8_t *map_bytes=bytes+offset;
+            uint32_t map_size=read_le32(map_bytes+4u);
+            uint32_t entry_size=read_le32(map_bytes+8u);
+            serial_print("MMAP: G mmap header read\n");
+            if(map_size<16u||entry_size<sizeof(struct mb2_mmap_entry)||(map_size-16u)%entry_size)return -1;
+            found_map=1;uint32_t count=(map_size-16u)/entry_size;
+            const uint8_t *entries=map_bytes+16u;
+            for(uint32_t i=0;i<count;i++){
+                serial_print("MMAP: H entry pointer\n");
+                const uint8_t *raw=entries+(size_t)i*entry_size;
+                uint64_t base=read_le64(raw);
+                uint64_t length=read_le64(raw+8u);
+                uint32_t type=read_le32(raw+16u);
+                serial_print("MMAP: I entry fields read\n");
+                serial_print("  mmap region ");serial_u32(regions);
+                serial_print(": type=");serial_print(memory_type_name(type));
+                serial_print(", base-low=");serial_u32((uint32_t)base);
+                serial_print(", length-low=");serial_u32((uint32_t)length);
+                serial_print("\n");
+                regions++;if(type==1u)usable++;
             }
         }
-        uint32_t aligned_size = (tag->size + 7u) & ~7u;
-        if (aligned_size < tag->size || aligned_size > total_size - offset) {
-            serial_print("Yumnei: Multiboot2 tag alignment overflow.\n");
-            return -1;
-        }
-        offset += aligned_size;
+        uint32_t aligned=(tag_size+7u)&~7u;
+        if(aligned<tag_size||aligned>total-offset)return -1;
+        offset+=aligned;
     }
-    if (!found_end || !found_map) {
-        serial_print("Yumnei: required Multiboot2 end or memory-map tag missing.\n");
-        return -1;
-    }
-    serial_print("Yumnei: memory map validated; regions=");
-    serial_u32(all_regions);
-    serial_print(", usable="); serial_u32(usable_regions);
-    serial_print(".\n");
+    if(!found_end||!found_map)return -1;
+    serial_print("Yumnei: validated memory map; regions=");serial_u32(regions);
+    serial_print(", usable=");serial_u32(usable);serial_print(".\n");
     return 0;
 }
 
-void kernel64_main(uint32_t multiboot_magic, uint32_t multiboot_info)
-{
-    serial_init();
+static uint8_t yex_file[YEX_FILE_MAX] __attribute__((aligned(16)));
+static int list_entry(void *context,const char *name,uint32_t size){
+    (void)context;serial_print("  ");serial_print(name);
+    if(size){serial_print("  (");serial_u32(size);serial_print(" bytes)");}
+    serial_print("\n");
+    return 0;
+}
+static int has_suffix(const char *name,const char *suffix){
+    size_t a=strlen(name),b=strlen(suffix);if(a<b)return 0;
+    name+=a-b;for(size_t i=0;i<b;i++){char x=name[i],y=suffix[i];if(x>='A'&&x<='Z')x=(char)(x+32);if(y>='A'&&y<='Z')y=(char)(y+32);if(x!=y)return 0;}return 1;
+}
+static int safe_executable_name(const char *name){
+    if(!name||!*name||strlen(name)>96u)return 0;
+    for(const char *p=name;*p;p++)if(*p=='/'||*p=='\\'||*p==':'||*p==' '||*p=='\t')return 0;
+    return 1;
+}
+static int tokenize(char *line,char **argv){
+    int argc=0;char *p=line;
+    while(*p&&argc<(int)SHELL_ARGS){while(*p==' '||*p=='\t')*p++=0;if(!*p)break;argv[argc++]=p;while(*p&&*p!=' '&&*p!='\t')p++;if(*p)*p++=0;}
+    return argc;
+}
+static void shell_help(void){
+    serial_print("Commands:\n");
+    serial_print("  ls [path]             list a directory\n");
+    serial_print("  cd <path>             change directory\n");
+    serial_print("  pwd                   print current directory\n");
+    serial_print("  cfl <file> /exf       copy a file into /exf (RAM overlay)\n");
+    serial_print("  cmdchk <name>         execute /exf/<name>.yex\n");
+    serial_print("  cat <file>            print a text file\n");
+    serial_print("  help                  show this help\n");
+}
+static void shell_list(const char *path){
+    if(yn_rootfs_list(path,list_entry,NULL)!=0)serial_print("ls: cannot read directory\n");
+}
+static void shell_copy(const char *source,const char *destination){
+    if(strcmp(destination,"/exf")!=0){serial_print("cfl: destination must be /exf\n");return;}
+    if(yn_rootfs_copy_to_exf(source,destination)!=0)serial_print("cfl: copy failed (source missing, too large, or /exf overlay full)\n");
+    else {serial_print("cfl: copied ");serial_print(source);serial_print(" -> /exf\n");}
+}
+static void shell_execute(const char *argument){
+    if(!safe_executable_name(argument)){serial_print("cmdchk: use an executable name without a path\n");return;}
+    char filename[112],path[128];
+    size_t length=strlen(argument);
+    if(has_suffix(argument,".yex"))strcpy(filename,argument);
+    else {if(length+5>=sizeof(filename)){serial_print("cmdchk: name too long\n");return;}strcpy(filename,argument);strcat(filename,".yex");}
+    strcpy(path,"/exf/");strcat(path,filename);
+    size_t size=0;
+    if(yn_rootfs_read(path,yex_file,sizeof(yex_file),&size)!=0){serial_print("cmdchk: executable not found: ");serial_print(path);serial_print("\n");return;}
+    struct yn_yex_image image;
+    if(yn_yex_validate(yex_file,size,&image)!=0){serial_print("cmdchk: invalid or unsupported YEX v1 executable\n");return;}
+    serial_print(path);serial_print("\n");
+    int status=yn_yex_execute(yex_file,size);
+    serial_print("cmdchk: process exited with status ");serial_u32((uint32_t)status);serial_print("\n");
+}
+static void shell_cat(const char *path){
+    size_t size=0;if(yn_rootfs_read(path,yex_file,sizeof(yex_file),&size)!=0){serial_print("cat: file not found or too large\n");return;}
+    yn_console_write((const char *)yex_file,size);if(!size||yex_file[size-1]!='\n')serial_print("\n");
+}
+static void shell_loop(void){
+    char line[SHELL_LINE_MAX];char *argv[SHELL_ARGS];
     serial_print("\nYumnei V2.1\nDistributed by YNU Systems\n");
+    serial_print("Native x86-64 shell. Type help.\n");
+    for(;;){
+        serial_print("root$user: ");size_t pos=0;
+        for(;;){char ch=serial_read();
+            if(ch=='\r'||ch=='\n'){serial_print("\n");line[pos]=0;break;}
+            if(ch=='\b'||(uint8_t)ch==0x7f){if(pos){pos--;serial_print("\b \b");}continue;}
+            if((uint8_t)ch>=32u&&pos<SHELL_LINE_MAX-1u){line[pos++]=ch;serial_write(ch);}
+        }
+        int argc=tokenize(line,argv);if(!argc)continue;
+        if(!strcmp(argv[0],"help"))shell_help();
+        else if(!strcmp(argv[0],"ls"))shell_list(argc>1?argv[1]:yn_rootfs_cwd());
+        else if(!strcmp(argv[0],"pwd")){serial_print(yn_rootfs_cwd());serial_print("\n");}
+        else if(!strcmp(argv[0],"cd")){if(argc<2||yn_rootfs_chdir(argv[1])!=0)serial_print("cd: directory not found\n");}
+        else if(!strcmp(argv[0],"cfl")){if(argc!=3)serial_print("Usage: cfl <file> /exf\n");else shell_copy(argv[1],argv[2]);}
+        else if(!strcmp(argv[0],"cmdchk")){if(argc!=2)serial_print("Usage: cmdchk <name>\n");else shell_execute(argv[1]);}
+        else if(!strcmp(argv[0],"cat")){if(argc!=2)serial_print("Usage: cat <file>\n");else shell_cat(argv[1]);}
+        else if(!strcmp(argv[0],"clear"))serial_print("\033[2J\033[H");
+        else if(!strcmp(argv[0],"exit"))serial_print("The system shell cannot be exited.\n");
+        else {serial_print("Unknown command: ");serial_print(argv[0]);serial_print("\n");}
+    }
+}
+
+void kernel64_main(uint32_t multiboot_magic,uint32_t multiboot_info){
+    serial_init();serial_print("\nYumnei V2.1\nDistributed by YNU Systems\n");
     serial_print("Yumnei: entered x86-64 long mode.\n");
-    if (multiboot_magic != MB2_BOOT_MAGIC) {
-        serial_print("Yumnei: fatal: invalid Multiboot2 boot magic.\n");
-        for (;;) __asm__ volatile ("cli; hlt");
-    }
+    if(multiboot_magic!=MB2_BOOT_MAGIC){serial_print("Yumnei: fatal: invalid Multiboot2 boot magic.\n");for(;;)__asm__ volatile("cli; hlt");}
     serial_print("Yumnei: Multiboot2 handoff verified.\n");
-    if (parse_multiboot2_memory_map(multiboot_info) != 0) {
-        serial_print("Yumnei: stopping because boot memory data is unsafe.\n");
-        for (;;) __asm__ volatile ("cli; hlt");
-    }
-    serial_print("Yumnei: x86-64 bootstrap smoke test passed.\n");
-    for (;;) __asm__ volatile ("cli; hlt");
+    if(parse_multiboot2_memory_map(multiboot_info)!=0){serial_print("Yumnei: unsafe boot memory map.\n");for(;;)__asm__ volatile("cli; hlt");}
+    serial_print("Yumnei: probing primary-master disk and mounting ext2 root...\n");
+    if(yn_rootfs_init()!=0){serial_print("Yumnei: fatal: cannot mount ext2 root filesystem. Attach a Yumnei disk image.\n");for(;;)__asm__ volatile("cli; hlt");}
+    serial_print("Yumnei: mounted ext2 root; /exf and /home/root available.\n");
+    if(yn_user_init()!=0){serial_print("Yumnei: fatal: cannot initialize user-mode execution.\n");for(;;)__asm__ volatile("cli; hlt");}
+    serial_print("Yumnei: YEX v1 x86-64 user execution enabled.\n");
+    shell_loop();
+    for(;;)__asm__ volatile("cli; hlt");
 }

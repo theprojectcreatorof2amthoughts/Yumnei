@@ -1,4 +1,11 @@
 CC = gcc
+HOST_TRIPLE := $(shell $(CC) -dumpmachine 2>/dev/null)
+ifeq ($(origin CC),file)
+ifneq ($(findstring mingw,$(HOST_TRIPLE)),)
+CC := clang --target=i686-elf -fuse-ld=lld
+$(info Detected MinGW host compiler; using Clang's ELF i686 target for the 32-bit kernel.)
+endif
+endif
 CFLAGS = -std=gnu11 -nostdlib -m32 -ffreestanding -O2 -Wall -Wextra -fno-common -fno-builtin -fno-pic -fno-pie -fno-stack-protector -mno-sse -mno-sse2 -mno-mmx -I.
 LDFLAGS = -m32 -Wl,-m,elf_i386 -ffreestanding -nostdlib -no-pie -static -T linker.ld
 BUILD_DIR = build

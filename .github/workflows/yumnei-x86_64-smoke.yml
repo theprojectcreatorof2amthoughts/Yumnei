@@ -4,6 +4,13 @@ on:
   push:
     paths:
       - "Yumnei/arch/x86_64/**"
+      - "Yumnei/kernel/fs/ext2.*"
+      - "Yumnei/kernel/fs/tests/**"
+      - "Yumnei/kernel/user/yex.*"
+      - "Yumnei/kernel/user/tests/**"
+      - "Yumnei/tools/mkrootfs.py"
+      - "Yumnei/tools/create_boot_disk.py"
+      - "Yumnei/tools/mkhello_yex.py"
       - "Yumnei/Makefile.x86_64-smoke"
       - "Yumnei/linker64.ld"
       - "iso/boot/grub/grub.cfg"
@@ -24,25 +31,31 @@ jobs:
       - name: Install boot and emulator tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential grub-common grub-pc-bin xorriso mtools qemu-system-x86
-      - name: Build Multiboot2 x86-64 image
+          sudo apt-get install -y build-essential grub-common grub-pc-bin xorriso mtools e2fsprogs qemu-system-x86
+      - name: Test ext2 and YEX format parsers
+        working-directory: Yumnei
+        run: make -f Makefile.x86_64-smoke test
+      - name: Build Multiboot2 x86-64 kernel
         working-directory: Yumnei
         run: make -f Makefile.x86_64-smoke check
-      - name: Boot long-mode smoke image in QEMU
+      - name: Boot root filesystem and execute a YEX program in QEMU
         working-directory: Yumnei
         shell: bash
         run: |
           set +e
-          timeout 15s make -f Makefile.x86_64-smoke run > qemu-smoke.log 2>&1
+          printf 'ls\ncfl test.yex /exf\ncmdchk test\n' | timeout 25s make -f Makefile.x86_64-smoke run-demo > qemu-smoke.log 2>&1
           status=$?
           set -e
-          if [ "$status" -ne 124 ]; then
+          if [ "$status" -ne 124 ] && [ "$status" -ne 0 ]; then
             cat qemu-smoke.log
             echo "QEMU exited unexpectedly (status $status)" >&2
             exit 1
           fi
           cat qemu-smoke.log
-          grep -q "Yumnei: x86-64 bootstrap smoke test passed." qemu-smoke.log
+          grep -q "Yumnei: mounted ext2 root" qemu-smoke.log
+          grep -q "cfl: copied test.yex -> /exf" qemu-smoke.log
+          grep -q "Hello from Yumnei YEX!" qemu-smoke.log
+          grep -q "cmdchk: process exited with status 0" qemu-smoke.log
 
       - name: Upload QEMU diagnostic log
         if: always()
