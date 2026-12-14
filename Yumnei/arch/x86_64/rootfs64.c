@@ -26,9 +26,6 @@ static int disk_read_block(void *context,uint32_t block,void *buffer,size_t leng
     if(lba+2u>partition_lba+partition_sectors)return -1;
     return yn_ata64_read((uint32_t)lba,2u,buffer);
 }
-static int disk_write_sectors(uint32_t lba,uint32_t count,const void *buffer){
-    return yn_ata64_write(lba,count,buffer);
-}
 static int valid_name(const char *name){
     if(!name||!*name||strlen(name)>=OVERLAY_NAME)return 0;
     for(const char *p=name;*p;p++)if(*p=='/'||*p=='\\'||(unsigned char)*p<32)return 0;
