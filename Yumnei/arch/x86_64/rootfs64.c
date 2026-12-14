@@ -84,7 +84,9 @@ int yn_rootfs_copy_to_exf(const char *source,const char *destination_directory){
 }
 struct list_ctx {yn_rootfs_visit_fn visit;void *context;};
 static int ext2_visit(void *opaque,const struct yn_ext2_dirent *entry){
-    struct list_ctx *ctx=opaque;return ctx->visit(ctx->context,entry->name,0);
+    struct list_ctx *ctx=opaque;
+    if(!strcmp(entry->name,".")||!strcmp(entry->name,".."))return 0;
+    return ctx->visit(ctx->context,entry->name,0);
 }
 int yn_rootfs_list(const char *path,yn_rootfs_visit_fn visit,void *context){
     if(!mounted||!visit)return -1;char full[YN_EXT2_PATH_MAX];if(normalize(path,full,sizeof(full))!=0)return -1;
