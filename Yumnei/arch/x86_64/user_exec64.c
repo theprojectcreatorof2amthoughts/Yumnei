@@ -58,7 +58,7 @@ static uint8_t user_image[USER_IMAGE_MAX] __attribute__((aligned(4096)));
 static uint8_t user_stack[USER_STACK_SIZE] __attribute__((aligned(4096)));
 static uint8_t kernel_user_stack[16384] __attribute__((aligned(16)));
 static uint32_t user_image_bytes;
-static volatile uint8_t user_exit_requested;
+extern volatile uint8_t yn_yn_user_exit_requested;
 static volatile int user_exit_status;
 
 static void set_gate(unsigned vector,void (*handler)(void),uint8_t attributes){
@@ -119,7 +119,7 @@ void yn_user_syscall_dispatch(struct yn_int_frame *frame){
     switch(frame->rax){
     case 0: /* exit(status in rdi) */
         user_exit_status=(int)frame->rdi;
-        user_exit_requested=1;
+        yn_user_exit_requested=1;
         break;
     case 1: /* write(fd in rdi, buffer in rsi, length in rdx) */
         if((frame->rdi!=1u&&frame->rdi!=2u)||frame->rdx>4096u||
@@ -146,8 +146,8 @@ int yn_yex_execute(const void *file,size_t size){
     if(h->data_size)memcpy(user_image+h->code_size,image.data,(size_t)h->data_size);
     user_image_bytes=(uint32_t)memory_size;
     memset(user_stack,0,sizeof(user_stack));
-    user_exit_requested=0;user_exit_status=0;
+    yn_user_exit_requested=0;user_exit_status=0;
     tss.rsp0=(uint64_t)(uintptr_t)(kernel_user_stack+sizeof(kernel_user_stack));
     yn_enter_user(USER_BASE+h->entry_offset,USER_STACK_TOP-16u);
-    return user_exit_requested?user_exit_status:-1;
+    return yn_user_exit_requested?user_exit_status:-1;
 }
