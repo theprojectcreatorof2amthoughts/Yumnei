@@ -67,7 +67,7 @@ def main() -> None:
     db_path = root / "var/lib/ypt/installed.json"
     if not db_path.exists():
         db = {"format": "yumnei-ypt-db", "version": 1, "packages": {}}
-        db_path.write_text(json.dumps(db, indent=2) + "\\n", encoding="utf-8")
+        db_path.write_text(json.dumps(db, indent=2) + "\n", encoding="utf-8")
     print(f"created Yumnei root filesystem staging tree at {root}")
     print("includes /exf, /ess, /etc, /var, /home, /dev, /proc and /sys")
     print("this is a staging tree, not a mounted or bootable root filesystem")
