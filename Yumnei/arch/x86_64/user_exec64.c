@@ -58,7 +58,7 @@ static uint8_t user_image[USER_IMAGE_MAX] __attribute__((aligned(4096)));
 static uint8_t user_stack[USER_STACK_SIZE] __attribute__((aligned(4096)));
 static uint8_t kernel_user_stack[16384] __attribute__((aligned(16)));
 static uint32_t user_image_bytes;
-extern volatile uint8_t yn_yn_user_exit_requested;
+extern volatile uint8_t yn_user_exit_requested;
 static volatile int user_exit_status;
 
 static void set_gate(unsigned vector,void (*handler)(void),uint8_t attributes){
