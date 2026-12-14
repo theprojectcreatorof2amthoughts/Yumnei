@@ -20,7 +20,7 @@ def build(message: bytes) -> bytes:
     code += bytes.fromhex("48 31 ff")                   # xor rdi, rdi
     code += bytes.fromhex("48 31 c0")                   # xor rax, rax
     code += bytes.fromhex("cd 80")                     # int 0x80
-    message_offset = HEADER_SIZE + len(code)
+    message_offset = len(code)
     struct.pack_into("<Q", code, 16, USER_BASE + message_offset)
     code += message
     file_size = HEADER_SIZE + len(code)
