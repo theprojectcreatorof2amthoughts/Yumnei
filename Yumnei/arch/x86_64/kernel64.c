@@ -41,12 +41,6 @@ static char serial_read(void){
     while(!(inb(0x3fd)&1u))__asm__ volatile("pause");
     return (char)inb(0x3f8);
 }
-static void serial_hex32(uint32_t value){
-    for(int shift=28;shift>=0;shift-=4){
-        uint8_t digit=(uint8_t)((value>>(unsigned)shift)&15u);
-        serial_write((char)(digit<10u?('0'+digit):('A'+digit-10u)));
-    }
-}
 static uint32_t read_le32(const uint8_t *p){
     return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);
 }
@@ -100,9 +94,11 @@ static int parse_multiboot2_memory_map(uint32_t address){
                 uint64_t length=read_le64(raw+8u);
                 uint32_t type=read_le32(raw+16u);
                 serial_print("MMAP: I entry fields read\n");
-                serial_print("  base low=0x");serial_hex32((uint32_t)base);
-                serial_print(" length low=0x");serial_hex32((uint32_t)length);
-                serial_print(" type=");serial_print(memory_type_name(type));serial_print("\n");
+                serial_print("  mmap region ");serial_u32(regions);
+                serial_print(": type=");serial_print(memory_type_name(type));
+                serial_print(", base-low=");serial_u32((uint32_t)base);
+                serial_print(", length-low=");serial_u32((uint32_t)length);
+                serial_print("\n");
                 regions++;if(type==1u)usable++;
             }
         }
