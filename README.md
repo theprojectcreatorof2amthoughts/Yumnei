@@ -1,3 +1,4 @@
+<img width="800" height="800" alt="ylogy" src="https://github.com/user-attachments/assets/13a2e50c-3f32-4557-8b08-6db9a062384c" />
 # Yumnei
 
 Yumnei is an independently bootable kernel project and the kernel foundation for SetOS, a separate graphical operating system.
