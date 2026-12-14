@@ -81,7 +81,7 @@ x86_64-run:
 	$(MAKE) -f Makefile.x86_64-smoke run
 
 clean:
-	rm -rf $(BUILD_DIR) $(OUT) $(ISO_IMAGE) $(BOOT_DISK_IMAGE)
+	rm -rf $(BUILD_DIR) build-x86_64 $(OUT) $(ISO_IMAGE) $(BOOT_DISK_IMAGE)
 	$(MAKE) -C $(APPCOMPILER_DIR) clean
 
 .PHONY: all install-image disk-image run run-iso run-disk-image x86_64-smoke x86_64-run clean
