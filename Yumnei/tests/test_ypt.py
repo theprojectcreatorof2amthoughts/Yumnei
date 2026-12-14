@@ -77,6 +77,27 @@ class YumneiPackageManagerTests(unittest.TestCase):
             self.assertIn("refusing to overwrite", result.stderr)
             self.assertEqual((root / "exf/tool").read_text(), "existing")
 
+    def test_refuses_symlinked_parent_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            temp = Path(temporary)
+            root = temp / "root"
+            outside = temp / "outside"
+            outside.mkdir()
+            package_dir = temp / "pkg"
+            (package_dir / "exf").mkdir(parents=True)
+            (package_dir / "exf/escape").write_text("must not escape")
+            (package_dir / "package.json").write_text(json.dumps({
+                "name": "escape", "version": "1", "files": ["exf/escape"],
+            }))
+            archive = temp / "escape.ypkg"
+            self.run_tool(MKROOTFS, root)
+            (root / "exf").rmdir()
+            (root / "exf").symlink_to(outside, target_is_directory=True)
+            self.run_tool(YPT, "pack", package_dir, "-o", archive)
+            result = self.run_tool(YPT, "ins", archive, "--root", root, ok=False)
+            self.assertIn("refusing symlink", result.stderr)
+            self.assertFalse((outside / "escape").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
