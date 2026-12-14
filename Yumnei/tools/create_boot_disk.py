@@ -60,6 +60,7 @@ def format_partition(image: pathlib.Path, root: pathlib.Path, filesystem_uuid: s
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build a bootable Yumnei hard-drive image.")
     parser.add_argument("--overwrite", action="store_true", help="replace the generated output image")
+    parser.add_argument("--rootfs", type=pathlib.Path, help="copy this staged Yumnei root filesystem into the ext2 partition")
     parser.add_argument("output", type=pathlib.Path)
     parser.add_argument("kernel", type=pathlib.Path)
     parser.add_argument("grub_config", type=pathlib.Path)
@@ -72,6 +73,8 @@ def main() -> int:
     for path in (args.kernel, args.grub_config):
         if not path.is_file():
             parser.error(f"input file not found: {path}")
+    if args.rootfs is not None and not args.rootfs.is_dir():
+        parser.error(f"root filesystem directory not found: {args.rootfs}")
     if args.output.exists() and not args.overwrite:
         parser.error(f"refusing to overwrite existing image: {args.output}")
 
@@ -80,9 +83,12 @@ def main() -> int:
         temp = pathlib.Path(temp_dir)
         image = temp / "disk.img"
         root = temp / "root"
+        root.mkdir()
+        if args.rootfs is not None:
+            shutil.copytree(args.rootfs, root, dirs_exist_ok=True)
         boot = root / "boot"
         grub_dir = boot / "grub"
-        grub_dir.mkdir(parents=True)
+        grub_dir.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(args.kernel, boot / "krnl.elf")
         shutil.copyfile(args.grub_config, grub_dir / "grub.cfg")
 
