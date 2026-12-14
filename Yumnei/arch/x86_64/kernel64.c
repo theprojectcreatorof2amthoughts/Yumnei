@@ -42,8 +42,16 @@ static char serial_read(void){
     return (char)inb(0x3f8);
 }
 static void serial_hex32(uint32_t value){
-    static const char digits[]="0123456789ABCDEF";
-    for(int shift=28;shift>=0;shift-=4)serial_write(digits[(value>>(unsigned)shift)&15u]);
+    for(int shift=28;shift>=0;shift-=4){
+        uint8_t digit=(uint8_t)((value>>(unsigned)shift)&15u);
+        serial_write((char)(digit<10u?('0'+digit):('A'+digit-10u)));
+    }
+}
+static uint32_t read_le32(const uint8_t *p){
+    return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);
+}
+static uint64_t read_le64(const uint8_t *p){
+    return (uint64_t)read_le32(p)|((uint64_t)read_le32(p+4u)<<32);
 }
 static void serial_u32(uint32_t value){
     char digits[10];uint32_t count=0;
@@ -79,8 +87,8 @@ static int parse_multiboot2_memory_map(uint32_t address){
         if(tag_type==MB2_TAG_MMAP){
             serial_print("MMAP: F mmap tag found\n");
             const uint8_t *map_bytes=bytes+offset;
-            uint32_t map_size=*(const uint32_t *)(map_bytes+4u);
-            uint32_t entry_size=*(const uint32_t *)(map_bytes+8u);
+            uint32_t map_size=read_le32(map_bytes+4u);
+            uint32_t entry_size=read_le32(map_bytes+8u);
             serial_print("MMAP: G mmap header read\n");
             if(map_size<16u||entry_size<sizeof(struct mb2_mmap_entry)||(map_size-16u)%entry_size)return -1;
             found_map=1;uint32_t count=(map_size-16u)/entry_size;
@@ -88,9 +96,9 @@ static int parse_multiboot2_memory_map(uint32_t address){
             for(uint32_t i=0;i<count;i++){
                 serial_print("MMAP: H entry pointer\n");
                 const uint8_t *raw=entries+(size_t)i*entry_size;
-                uint64_t base=*(const uint64_t *)(raw);
-                uint64_t length=*(const uint64_t *)(raw+8u);
-                uint32_t type=*(const uint32_t *)(raw+16u);
+                uint64_t base=read_le64(raw);
+                uint64_t length=read_le64(raw+8u);
+                uint32_t type=read_le32(raw+16u);
                 serial_print("MMAP: I entry fields read\n");
                 serial_print("  base low=0x");serial_hex32((uint32_t)base);
                 serial_print(" length low=0x");serial_hex32((uint32_t)length);
