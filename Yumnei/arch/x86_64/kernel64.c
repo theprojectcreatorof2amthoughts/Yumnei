@@ -41,9 +41,9 @@ static char serial_read(void){
     while(!(inb(0x3fd)&1u))__asm__ volatile("pause");
     return (char)inb(0x3f8);
 }
-static void serial_hex64(uint64_t value){
+static void serial_hex32(uint32_t value){
     static const char digits[]="0123456789ABCDEF";
-    for(int shift=60;shift>=0;shift-=4)serial_write(digits[(value>>shift)&15u]);
+    for(int shift=28;shift>=0;shift-=4)serial_write(digits[(value>>(unsigned)shift)&15u]);
 }
 static void serial_u32(uint32_t value){
     char digits[10];uint32_t count=0;
@@ -72,7 +72,9 @@ static int parse_multiboot2_memory_map(uint32_t address){
             const uint8_t *entries=bytes+offset+16u;
             for(uint32_t i=0;i<count;i++){
                 const struct mb2_mmap_entry *entry=(const struct mb2_mmap_entry *)(entries+(size_t)i*map->entry_size);
-                serial_print("  memory base=0x");serial_hex64(entry->base);serial_print(" length=0x");serial_hex64(entry->length);
+                serial_print("  mmap entry @0x");serial_hex32((uint32_t)(uintptr_t)entry);
+                serial_print(" base=0x");serial_hex32((uint32_t)entry->base);
+                serial_print(" length=0x");serial_hex32((uint32_t)entry->length);
                 serial_print(" type=");serial_print(memory_type_name(entry->type));serial_print("\n");
                 regions++;if(entry->type==1u)usable++;
             }
