@@ -109,6 +109,6 @@ test-ypt:
 
 .PHONY: rootfs package-example test-ypt
 
- .PHONY: all install-image disk-image run run-iso run-disk-image x86_64-smoke x86_64-run clean
+.PHONY: all install-image disk-image run run-iso run-disk-image x86_64-smoke x86_64-run clean
 
 -include $(DEP)
