@@ -84,6 +84,24 @@ clean:
 	rm -rf $(BUILD_DIR) build-x86_64 $(OUT) $(ISO_IMAGE) $(BOOT_DISK_IMAGE)
 	$(MAKE) -C $(APPCOMPILER_DIR) clean
 
+# Yumnei V2.1 root filesystem and package staging tools.
+ROOTFS_DIR ?= build/rootfs
+YPKG_EXAMPLE = build/packages/hello-1.0.0.ypkg
+
+rootfs:
+	python3 tools/mkrootfs.py $(ROOTFS_DIR)
+
+package-example: $(YPKG_EXAMPLE)
+
+$(YPKG_EXAMPLE): packages/examples/hello/package.json packages/examples/hello/exf/hello packages/examples/hello/ess/share/doc/hello/README tools/ypt.py
+	@mkdir -p $(dir $@)
+	python3 tools/ypt.py pack packages/examples/hello -o $@
+
+test-ypt:
+	python3 -m unittest discover -s tests -p 'test_ypt.py'
+
+.PHONY: rootfs package-example test-ypt
+
 .PHONY: all install-image disk-image run run-iso run-disk-image x86_64-smoke x86_64-run clean
 
 -include $(DEP)
