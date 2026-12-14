@@ -74,10 +74,16 @@ run-disk-image: $(BOOT_DISK_IMAGE)
 	qemu-system-x86_64 -machine accel=tcg -serial stdio -display none -boot c \
 		-drive file=$(BOOT_DISK_IMAGE),format=raw,if=ide,index=0
 
+x86_64-smoke:
+	$(MAKE) -f Makefile.x86_64-smoke check
+
+x86_64-run:
+	$(MAKE) -f Makefile.x86_64-smoke run
+
 clean:
 	rm -rf $(BUILD_DIR) $(OUT) $(ISO_IMAGE) $(BOOT_DISK_IMAGE)
 	$(MAKE) -C $(APPCOMPILER_DIR) clean
 
-.PHONY: all install-image disk-image run run-iso run-disk-image clean
+.PHONY: all install-image disk-image run run-iso run-disk-image x86_64-smoke x86_64-run clean
 
 -include $(DEP)
