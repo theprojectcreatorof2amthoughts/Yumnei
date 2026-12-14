@@ -1,0 +1,82 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parents[1] / "tools"
+YPT = TOOLS / "ypt.py"
+MKROOTFS = TOOLS / "mkrootfs.py"
+
+
+class YumneiPackageManagerTests(unittest.TestCase):
+    def run_tool(self, script, *args, ok=True):
+        result = subprocess.run(
+            [sys.executable, str(script), *map(str, args)],
+            text=True, capture_output=True,
+        )
+        if ok and result.returncode:
+            self.fail(result.stdout + result.stderr)
+        if not ok and result.returncode == 0:
+            self.fail("command unexpectedly succeeded")
+        return result
+
+    def test_package_lifecycle_and_rootfs_layout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            temp = Path(temporary)
+            root = temp / "rootfs"
+            package_dir = temp / "hello"
+            (package_dir / "exf").mkdir(parents=True)
+            (package_dir / "ess/share/doc/hello").mkdir(parents=True)
+            (package_dir / "exf/hello").write_text("#!/bin/sh\necho hello\n")
+            (package_dir / "ess/share/doc/hello/README").write_text("hello package\n")
+            (package_dir / "package.json").write_text(json.dumps({
+                "name": "hello", "version": "1.0", "architecture": "x86_64",
+                "files": ["exf/hello", "ess/share/doc/hello/README"],
+            }))
+            archive = temp / "hello.ypkg"
+            self.run_tool(MKROOTFS, root)
+            self.run_tool(YPT, "pack", package_dir, "-o", archive)
+            self.run_tool(YPT, "verify", archive)
+            self.run_tool(YPT, "ins", archive, "--root", root)
+            self.assertTrue((root / "exf/hello").is_file())
+            listing = self.run_tool(YPT, "list", "--root", root)
+            self.assertIn("hello 1.0", listing.stdout)
+            self.run_tool(YPT, "remove", "hello", "--root", root)
+            self.assertFalse((root / "exf/hello").exists())
+            self.assertFalse((root / "ess/share/doc/hello/README").exists())
+
+    def test_rejects_parent_traversal_in_manifest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            temp = Path(temporary)
+            package_dir = temp / "bad"
+            package_dir.mkdir()
+            (package_dir / "package.json").write_text(json.dumps({
+                "name": "bad", "version": "1", "files": ["../outside"],
+            }))
+            result = self.run_tool(YPT, "pack", package_dir, "-o", temp / "bad.ypkg", ok=False)
+            self.assertIn("unsafe package path", result.stderr)
+
+    def test_refuses_overwriting_unowned_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            temp = Path(temporary)
+            root = temp / "root"
+            package_dir = temp / "pkg"
+            (package_dir / "exf").mkdir(parents=True)
+            (package_dir / "exf/tool").write_text("new")
+            (package_dir / "package.json").write_text(json.dumps({
+                "name": "tool", "version": "1", "files": ["exf/tool"],
+            }))
+            archive = temp / "tool.ypkg"
+            self.run_tool(MKROOTFS, root)
+            (root / "exf").mkdir(exist_ok=True)
+            (root / "exf/tool").write_text("existing")
+            self.run_tool(YPT, "pack", package_dir, "-o", archive)
+            result = self.run_tool(YPT, "ins", archive, "--root", root, ok=False)
+            self.assertIn("refusing to overwrite", result.stderr)
+            self.assertEqual((root / "exf/tool").read_text(), "existing")
+
+
+if __name__ == "__main__":
+    unittest.main()
