@@ -43,12 +43,14 @@ def copy_tree(source: Path, destination: Path) -> None:
 def install(args: argparse.Namespace) -> None:
     root = require_mount(args.root, "root target")
     esp = require_mount(args.esp, "EFI System Partition")
-    if root == esp or root in esp.parents or esp in root.parents:
+    if root == esp:
         fail("root and EFI targets must be distinct mounted filesystems")
     rootfs = args.rootfs.resolve()
     kernel = args.kernel.resolve()
     if not kernel.is_file():
         fail(f"kernel image not found: {kernel}")
+    if rootfs == root or root in rootfs.parents or rootfs in root.parents:
+        fail("rootfs staging directory must be outside the target root filesystem")
     if not (rootfs / "etc/os-release").is_file():
         fail("rootfs does not look like a Yumnei root filesystem (missing etc/os-release)")
     grub_install = shutil.which("grub-install")
