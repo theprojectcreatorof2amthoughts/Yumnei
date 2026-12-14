@@ -1,11 +1,14 @@
 CC ?= gcc
 LD ?= ld
+GRUB_MKRESCUE ?= grub-mkrescue
 BUILD_DIR := build-x86_64
 OUT := $(BUILD_DIR)/yumnei-x86_64.elf
+ISO := $(BUILD_DIR)/yumnei-x86_64.iso
+STAGING := $(BUILD_DIR)/iso
 CFLAGS := -m64 -std=gnu11 -ffreestanding -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -Wall -Wextra -O2
 LDFLAGS := -m elf_x86_64 -nostdlib -static -T linker64.ld
 
-.PHONY: all check run clean
+.PHONY: all check iso run clean
 
 all: check
 
@@ -25,8 +28,16 @@ check: $(OUT)
 	grub-file --is-x86-multiboot2 $(OUT)
 	@echo "Yumnei x86-64 Multiboot2 image is valid: $(OUT)"
 
-run: $(OUT)
-	qemu-system-x86_64 -machine q35 -cpu max -m 256M -cdrom $(OUT) -serial stdio -display none
+$(ISO): $(OUT) ../iso/boot/grub/grub.cfg
+	mkdir -p $(STAGING)/boot/grub
+	cp $(OUT) $(STAGING)/boot/krnl.elf
+	cp ../iso/boot/grub/grub.cfg $(STAGING)/boot/grub/grub.cfg
+	$(GRUB_MKRESCUE) -o $@ $(STAGING)
+
+iso: $(ISO)
+
+run: $(ISO)
+	qemu-system-x86_64 -machine q35 -cpu max -m 256M -cdrom $(ISO) -serial stdio -display none
 
 clean:
 	rm -rf $(BUILD_DIR)
