@@ -174,6 +174,6 @@ void kernel64_main(uint32_t multiboot_magic, uint32_t multiboot_info)
         serial_print("Yumnei: stopping because boot memory data is unsafe.\n");
         for (;;) __asm__ volatile ("cli; hlt");
     }
-    serial_print("Yumnei: x86-64 boot and memory-map discovery passed.\n");
+    serial_print("Yumnei: x86-64 bootstrap smoke test passed.\n");
     for (;;) __asm__ volatile ("cli; hlt");
 }
