@@ -31,10 +31,6 @@ int yn_yex_validate(const void *file, size_t file_size,
         return -1;
     for (size_t i = 0; i < sizeof(h->reserved); ++i)
         if (h->reserved[i] != 0) return -1;
-    if (h->code_offset > UINT64_MAX - h->code_size ||
-        h->data_offset > UINT64_MAX - h->data_size)
-        return -1;
-
     image->file = bytes;
     image->file_size = file_size;
     image->header = h;
