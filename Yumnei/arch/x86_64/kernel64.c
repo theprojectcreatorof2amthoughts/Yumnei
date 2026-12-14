@@ -19,6 +19,29 @@ struct mb2_tag { uint32_t type; uint32_t size; };
 struct mb2_mmap_tag { uint32_t type,size,entry_size,entry_version; };
 struct mb2_mmap_entry { uint64_t base,length; uint32_t type,reserved; } __attribute__((packed));
 
+struct early_idt_gate {
+    uint16_t offset_low,selector;
+    uint8_t ist,attributes;
+    uint16_t offset_mid;
+    uint32_t offset_high,reserved;
+} __attribute__((packed));
+struct early_idt_pointer { uint16_t limit; uint64_t base; } __attribute__((packed));
+static struct early_idt_gate early_idt[256] __attribute__((aligned(16)));
+extern void yn_fault_halt(void);
+static void install_early_idt(void){
+    uint64_t handler=(uint64_t)(uintptr_t)yn_fault_halt;
+    for(unsigned i=0;i<256u;i++){
+        early_idt[i].offset_low=(uint16_t)handler;
+        early_idt[i].selector=0x08;
+        early_idt[i].ist=0;
+        early_idt[i].attributes=0x8e;
+        early_idt[i].offset_mid=(uint16_t)(handler>>16);
+        early_idt[i].offset_high=(uint32_t)(handler>>32);
+        early_idt[i].reserved=0;
+    }
+    struct early_idt_pointer pointer={(uint16_t)(sizeof(early_idt)-1u),(uint64_t)(uintptr_t)early_idt};
+    __asm__ volatile("lidt %0"::"m"(pointer));
+}
 static inline void outb(uint16_t port,uint8_t value){__asm__ volatile("outb %0,%1"::"a"(value),"Nd"(port));}
 static inline uint8_t inb(uint16_t port){uint8_t value;__asm__ volatile("inb %1,%0":"=a"(value):"Nd"(port));return value;}
 
