@@ -19,16 +19,16 @@ static size_t make_frame(uint8_t *f)
     put16(f + 12, 0x0800);
     uint8_t *ip = f + 14;
     ip[0] = 0x45;
-    put16(ip + 2, 31);
+    put16(ip + 2, 33);
     ip[8] = 64;
     ip[9] = 17;
     ip[12] = 192; ip[13] = 0; ip[14] = 2; ip[15] = 1;
     ip[16] = 198; ip[17] = 51; ip[18] = 100; ip[19] = 2;
     put16(ip + 10, checksum(ip, 20));
     uint8_t *udp = ip + 20;
-    put16(udp, 68); put16(udp + 2, 67); put16(udp + 4, 11);
+    put16(udp, 68); put16(udp + 2, 67); put16(udp + 4, 13);
     memcpy(udp + 8, "DHCP!", 5);
-    return 14 + 31;
+    return 14 + 33;
 }
 
 int main(void)
