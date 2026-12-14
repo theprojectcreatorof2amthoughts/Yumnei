@@ -14,6 +14,8 @@ on:
   pull_request:
     paths:
       - "Yumnei/tools/**"
+      - "Yumnei/kernel/net/**"
+      - "Yumnei/userland/**"
       - "Yumnei/tests/**"
       - "Yumnei/packages/**"
       - "Yumnei/Makefile"
