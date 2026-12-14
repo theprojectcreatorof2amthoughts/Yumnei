@@ -119,6 +119,22 @@ def read_package(archive: Path) -> tuple[dict, dict[str, tuple[bytes, int]]]:
         fail(f"cannot read {archive}: {exc}")
 
 
+def destination_for(root: Path, relative: str) -> Path:
+    rel = safe_relative(relative)
+    current = root
+    for part in rel.parts[:-1]:
+        current = current / part
+        if current.is_symlink():
+            fail(f"refusing symlink in package path: /{relative}")
+    destination = root.joinpath(*rel.parts)
+    if destination.is_symlink():
+        fail(f"refusing symlink in package path: /{relative}")
+    resolved_parent = destination.parent.resolve()
+    if resolved_parent != root and root not in resolved_parent.parents:
+        fail(f"package path escapes target root: /{relative}")
+    return destination
+
+
 def load_db(root: Path) -> dict:
     path = root / DB
     if not path.exists():
@@ -168,9 +184,7 @@ def install_archive(archive: Path, root: Path, replace: bool = False) -> dict:
     for rel in payload:
         if rel in owners:
             fail(f"/{rel} is already owned by package {owners[rel]}")
-        destination = root.joinpath(*safe_relative(rel).parts)
-        if destination.is_symlink():
-            fail(f"refusing to follow symlink: /{rel}")
+        destination = destination_for(root, rel)
         if destination.exists() and not (previous and rel in previous.get("files", [])):
             fail(f"refusing to overwrite unowned file: /{rel}")
 
@@ -183,13 +197,17 @@ def install_archive(archive: Path, root: Path, replace: bool = False) -> dict:
                 if path.is_file() and not path.is_symlink():
                     backup[rel] = (path.read_bytes(), path.stat().st_mode & 0o777)
         for rel, (content, mode) in payload.items():
-            destination = root.joinpath(*safe_relative(rel).parts)
+            destination = destination_for(root, rel)
             destination.parent.mkdir(parents=True, exist_ok=True)
-            if destination.is_symlink():
-                fail(f"refusing to follow symlink: /{rel}")
+            written.append(rel)
             destination.write_bytes(content)
             os.chmod(destination, mode & 0o755)
-            written.append(rel)
+        if previous:
+            for rel in previous.get("files", []):
+                if rel not in payload:
+                    stale = destination_for(root, rel)
+                    if stale.is_file():
+                        stale.unlink()
         db["packages"][name] = {
             "version": manifest["version"],
             "architecture": manifest["architecture"],
@@ -458,8 +476,8 @@ def cmd_remove(args: argparse.Namespace) -> None:
     if dependents and not args.force:
         fail(f"required by: {', '.join(sorted(dependents))}")
     for rel in package["files"]:
-        path = root.joinpath(*safe_relative(rel).parts)
-        if path.is_symlink() or path.is_file():
+        path = destination_for(root, rel)
+        if path.is_file():
             path.unlink()
     del db["packages"][name]
     save_db(root, db)
