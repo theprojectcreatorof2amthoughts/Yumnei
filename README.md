@@ -1,29 +1,23 @@
-# ZaytoonOS
+# Yumnei
 
-A minimalist x86_64 kernel with a modular runtime architecture and basic preemptive scheduling.
+Yumnei is an independently bootable kernel project and the kernel foundation for SetOS, a separate graphical operating system.
 
-This version adds a stronger kernel foundation:
+**Architecture status:** the current implementation is still a 32-bit x86 kernel. The x86-64 port is a staged engineering goal, not a completed feature. The kernel will move to native x86-64 with a deliberate 32-bit application compatibility path. Its future application format is the custom, versioned `.yex` format shared by Y_, Y++, and Shay; YEX is not ELF.
 
-- formatted `printk` logging with `%s`, `%d`, `%x`, `%p`, and more
-- VGA text console with scrolling, cursor updates, and tab handling
-- a kernel heap allocator based on linker-provided heap symbols
-- PIC remapping and timer-driven IRQ scheduling
-- a lightweight task subsystem with context switching
-- improved build flags for bare-metal compilation
-- buffered PS/2 keyboard input and a native C `.capp` command shell
+The verified modernization roadmap is in [`Yumnei/docs/YUMNEI_UPGRADE_PLAN.md`](./Yumnei/docs/YUMNEI_UPGRADE_PLAN.md).
 
 ## Build and boot
 
-From the `ZaytoonOS` directory:
+From the `Yumnei` directory:
 
     make
 
-This builds the 32-bit kernel as `krnl.elf`. To create a bootable GRUB2 ISO
+This currently builds the existing 32-bit kernel as `krnl.elf`; the x86-64 transition is not complete yet. To create a bootable GRUB2 ISO
 containing the kernel, run:
 
     make install-image
 
-The generated `zaytoonos.iso` can boot ZaytoonOS from a virtual CD or USB
+The generated `yumnei.iso` can boot Yumnei from a virtual CD or USB
 drive. The target stages the built kernel and the repository's GRUB
 configuration automatically; it does not write to a physical drive. To boot
 the ISO in QEMU with the persistent app data disk attached, run:
@@ -33,11 +27,11 @@ the ISO in QEMU with the persistent app data disk attached, run:
 The ISO build requires `grub-mkrescue` and `xorriso` in addition to the kernel
 build tools.
 
-To build a bootable raw hard-drive image containing ZaytoonOS, run:
+To build a bootable raw hard-drive image containing Yumnei, run:
 
     make disk-image
 
-The generated `ZaytoonOS/zaytoonos-hdd.img` includes a GRUB BIOS bootloader,
+The generated `Yumnei/yumnei-hdd.img` includes a GRUB BIOS bootloader,
 an ext2 system partition, and the current kernel. Test it in QEMU with:
 
     make run-disk-image
@@ -81,23 +75,23 @@ interrupt arrives instead of busy-spinning. In headless QEMU runs, shell input
 is also read from COM1 so typing into the `make run` terminal works. The
 32-bit `int 0x80` interface uses i386-style `read`, `write`, and `exit`
 syscall numbers; `read` accepts standard input (file descriptor 0).
-The boot shell is the native C application `shell.capp`, implemented in
-[`ZaytoonOS/kernel/apps/shell.c`](./ZaytoonOS/kernel/apps/shell.c) and launched
-through the `.capp` runtime. Native C apps are compiled into the kernel and
+The current boot shell is the C-backed `shell.capp` application, implemented in
+[`Yumnei/kernel/apps/shell.c`](./Yumnei/kernel/apps/shell.c) and launched
+through the `.capp` runtime. The current legacy C apps are compiled into the kernel and
 registered with that runtime; the appcompiler's packaged `.capp` files use the
 separate record-based format.
 
 ## Number guessing game and hard-drive app storage
 
 `number_guess.capp` is an interactive number-guessing game, built from
-`ZaytoonOS/appcompiler/number_guess.c`. Run it directly from the shell with:
+`Yumnei/appcompiler/number_guess.c`. Run it directly from the shell with:
 
     number_guess.capp
 
 `make run` creates and attaches a dedicated 16 MiB QEMU IDE data disk at
-`ZaytoonOS/zaytoonos-data.img`. This is persistent app storage, not a
+`Yumnei/yumnei-data.img`. This is persistent app storage, not a
 partitioner or a full-OS installer. The kernel mounts only a compatible
-ZaytoonOS app volume; missing, unformatted, or incompatible disks are left
+Yumnei app volume; missing, unformatted, or incompatible disks are left
 untouched.
 
 Install the game from the shell:
@@ -110,7 +104,7 @@ List installed apps with `DIR HDD:/APPS`, then launch the installed copy:
 
 The image is retained across runs, and `make clean` does not remove it. To
 create a separate data disk manually, use
-`python3 ZaytoonOS/tools/create_data_disk.py <image-path>`; the tool refuses
+`python3 Yumnei/tools/create_data_disk.py <image-path>`; the tool refuses
 to overwrite an existing image.
 
 ## cappytxt
@@ -129,7 +123,7 @@ file slots shared by apps and ordinary files.
 ## ZayFlight simulator
 
 `zayflight.capp` is a packaged interactive text flight simulator. Build from
-the `ZaytoonOS/` directory, boot the OS, and enter this command at the shell:
+the `Yumnei/` directory, boot the OS, and enter this command at the shell:
 
     zayflight.capp
 
