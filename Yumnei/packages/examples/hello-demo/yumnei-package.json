@@ -1,0 +1,7 @@
+{
+  "name": "hello-demo",
+  "version": "1.0.0",
+  "architecture": "any",
+  "description": "Example data package for Yumnei's YPKG format",
+  "dependencies": []
+}

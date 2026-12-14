@@ -1,0 +1,1 @@
+This is a sample data package for Yumnei's YPKG v1 format.\nBuild it from the repository root with:\n\npython3 Yumnei/tools/ypkg.py pack Yumnei/packages/examples/hello-demo -o hello-demo.ypkg\n

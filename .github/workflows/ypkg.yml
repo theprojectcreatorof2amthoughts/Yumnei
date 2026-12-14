@@ -1,0 +1,25 @@
+name: Yumnei package format
+
+on:
+  push:
+    paths:
+      - "Yumnei/tools/ypkg.py"
+      - "Yumnei/tools/test_ypkg.py"
+      - "Yumnei/docs/YPKG_FORMAT.md"
+      - ".github/workflows/ypkg.yml"
+  pull_request:
+    paths:
+      - "Yumnei/tools/ypkg.py"
+      - "Yumnei/tools/test_ypkg.py"
+      - "Yumnei/docs/YPKG_FORMAT.md"
+      - ".github/workflows/ypkg.yml"
+
+jobs:
+  ypkg-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Python syntax
+        run: python3 -m py_compile Yumnei/tools/ypkg.py Yumnei/tools/test_ypkg.py
+      - name: Test package creation, verification, and extraction
+        run: python3 Yumnei/tools/test_ypkg.py
