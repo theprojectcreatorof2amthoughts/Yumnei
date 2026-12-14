@@ -2,12 +2,12 @@ CC = gcc
 HOST_TRIPLE := $(shell $(CC) -dumpmachine 2>/dev/null)
 ifeq ($(origin CC),file)
 ifneq ($(findstring mingw,$(HOST_TRIPLE)),)
-CC := clang --target=i686-elf -fuse-ld=lld
+CC := clang --target=i686-elf
 $(info Detected MinGW host compiler; using Clang's ELF i686 target for the 32-bit kernel.)
 endif
 endif
 CFLAGS = -std=gnu11 -nostdlib -m32 -ffreestanding -O2 -Wall -Wextra -fno-common -fno-builtin -fno-pic -fno-pie -fno-stack-protector -mno-sse -mno-sse2 -mno-mmx -I.
-LDFLAGS = -m32 -Wl,-m,elf_i386 -ffreestanding -nostdlib -no-pie -static -T linker.ld
+LDFLAGS = -fuse-ld=lld -m32 -Wl,-m,elf_i386 -ffreestanding -nostdlib -no-pie -static -T linker.ld
 BUILD_DIR = build
 APPCOMPILER_DIR = appcompiler
 GENERATED_CAPPS = kernel/apps/generated_capps.c
@@ -16,7 +16,7 @@ HDD_IMAGE = yumnei-data.img
 BOOT_DISK_IMAGE = yumnei-hdd.img
 SRC_DIRS = . kernel kernel/arch kernel/irq kernel/mm kernel/drivers kernel/kernel kernel/user kernel/apps kernel/fs kernel/shell
 
-SRC_C = $(sort $(wildcard $(addsuffix /*.c,$(SRC_DIRS))))
+SRC_C = $(sort $(filter-out kernel/fs/ext2.c kernel/user/yex.c,$(wildcard $(addsuffix /*.c,$(SRC_DIRS)))))
 SRC_S = $(sort $(wildcard $(addsuffix /*.S,$(SRC_DIRS))))
 
 OBJ = $(patsubst %.S,$(BUILD_DIR)/%.o,$(SRC_S)) $(patsubst %.c,$(BUILD_DIR)/%.o,$(SRC_C))
