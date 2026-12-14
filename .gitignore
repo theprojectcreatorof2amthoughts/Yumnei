@@ -2,6 +2,8 @@
 
 APPCOMPILEFOLDER/
 /Yumnei/build/
+/Yumnei/build-x86_64/
+/Yumnei/qemu-smoke.log
 /Yumnei/krnl.elf
 /Yumnei/yumnei.iso
 /Yumnei/yumnei-data.img
