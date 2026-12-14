@@ -36,6 +36,16 @@ jobs:
       - name: Test package manager
         working-directory: Yumnei
         run: make test-ypt
+      - name: Test Wi-Fi profile store
+        working-directory: Yumnei
+        run: python3 -m unittest discover -s tests -p 'test_wifi_manager.py'
+      - name: Test TLS certificate package importer
+        working-directory: Yumnei
+        run: |
+          openssl req -x509 -newkey ed25519 -keyout /tmp/ca-key.pem -out /tmp/ca.pem -nodes -subj "/CN=Yumnei CI Test CA" -days 1
+          python3 tools/import_ca_bundle.py /tmp/ca.pem --output build/tls-certificates --version 0.0.0-ci
+          python3 tools/ypt.py pack build/tls-certificates -o build/tls-certificates.ypkg
+          python3 tools/ypt.py verify build/tls-certificates.ypkg
       - name: Test native network packet parser
         working-directory: Yumnei
         run: make -C kernel/net test
