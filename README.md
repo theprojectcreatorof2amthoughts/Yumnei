@@ -41,6 +41,25 @@ Writing that image to a real drive replaces its partition table and contents,
 so verify the destination device carefully and keep a backup. The image build
 requires `grub-install`, the GRUB i386-pc modules, and `mke2fs`.
 
+## x86-64 bootstrap development
+
+The legacy default build remains 32-bit while the x86-64 transition is developed
+and tested independently. From this `Yumnei/` directory, build the long-mode
+bootstrap image with:
+
+    cd Yumnei
+    make x86_64-smoke
+
+To boot the GRUB ISO in QEMU and view its serial diagnostics:
+
+    make x86_64-run
+
+This smoke target verifies the Multiboot2 32-bit entry, CPU long-mode support,
+PAE page-table setup, transition into 64-bit mode, and a 64-bit C entry point.
+It is an isolated first milestone, not yet the full kernel port: paging,
+interrupts, memory management, scheduling, and the existing user runtime have
+not been migrated to x86-64.
+
 ## noVNC
 
 A local noVNC setup is available in `novnc/`.
