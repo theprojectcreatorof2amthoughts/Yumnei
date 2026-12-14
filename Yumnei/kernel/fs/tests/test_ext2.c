@@ -43,7 +43,10 @@ int main(void){
     char data[4];assert(yn_ext2_read_file(&fs,&found,0,data,sizeof(data))==0);
     assert(memcmp(data,"YEX1",4)==0);
     struct yn_ext2_inode large;assert(yn_ext2_read_inode(&fs,13,&large)==0);
-    assert(yn_ext2_read_file(&fs,&large,268u*1024u,data,sizeof(data))==0);
+    printf("large: size=%u mode=%x single=%u double=%u\\n",large.size,large.mode,large.blocks[12],large.blocks[13]);
+    int large_rc=yn_ext2_read_file(&fs,&large,268u*1024u,data,sizeof(data));
+    printf("double-indirect read rc=%d\\n",large_rc);
+    assert(large_rc==0);
     assert(memcmp(data,"DIND",4)==0);
     assert(yn_ext2_lookup(&fs,"/missing",&found,NULL)!=0);
     puts("Yumnei ext2 mount, lookup and read tests passed");
