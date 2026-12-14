@@ -125,12 +125,12 @@ int yn_ext2_read_inode(struct yn_ext2 *fs, uint32_t inode_number,
     uint8_t inode_buffer[4096];
     if (block_read(fs, inode_block, inode_buffer) != 0 ||
         inode_offset + sizeof(struct ext2_inode_disk) > fs->block_size) return -1;
-    const struct ext2_inode_disk *raw =
-        (const struct ext2_inode_disk *)(inode_buffer + inode_offset);
-    inode->mode = rd16((const uint8_t *)&raw->mode);
-    inode->size = rd32((const uint8_t *)&raw->size);
+    const uint8_t *raw = inode_buffer + inode_offset;
+    /* Decode from byte offsets: ext2 fields are little-endian and may be unaligned. */
+    inode->mode = rd16(raw);
+    inode->size = rd32(raw + 4u);
     for (unsigned i = 0; i < 15u; ++i)
-        inode->blocks[i] = rd32((const uint8_t *)&raw->block[i]);
+        inode->blocks[i] = rd32(raw + 40u + i * 4u);
     return 0;
 }
 
