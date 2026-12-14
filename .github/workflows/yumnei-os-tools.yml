@@ -5,6 +5,7 @@ on:
     paths:
       - "Yumnei/tools/**"
       - "Yumnei/kernel/net/**"
+      - "Yumnei/kernel/security/**"
       - "Yumnei/userland/**"
       - "Yumnei/tests/**"
       - "Yumnei/packages/**"
@@ -15,6 +16,7 @@ on:
     paths:
       - "Yumnei/tools/**"
       - "Yumnei/kernel/net/**"
+      - "Yumnei/kernel/security/**"
       - "Yumnei/userland/**"
       - "Yumnei/tests/**"
       - "Yumnei/packages/**"
@@ -49,6 +51,9 @@ jobs:
       - name: Test native network packet parser
         working-directory: Yumnei
         run: make -C kernel/net test
+      - name: Test kernel capability policy
+        working-directory: Yumnei
+        run: make -C kernel/security test
       - name: Build root filesystem
         working-directory: Yumnei
         run: make rootfs ROOTFS_DIR=build/rootfs-ci
