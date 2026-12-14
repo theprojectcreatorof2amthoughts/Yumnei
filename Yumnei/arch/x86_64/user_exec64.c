@@ -140,7 +140,7 @@ int yn_yex_execute(const void *file,size_t size){
     if(yn_yex_validate(file,size,&image)!=0)return -1;
     const struct yn_yex_header *h=image.header;
     uint64_t memory_size=h->code_size+h->data_size+h->bss_size;
-    if(memory_size>USER_IMAGE_MAX||memory_size==0)return -1;
+    if(memory_size>USER_IMAGE_MAX||memory_size==0||h->stack_size>USER_STACK_SIZE)return -1;
     memset(user_image,0,sizeof(user_image));
     memcpy(user_image,image.code,(size_t)h->code_size);
     if(h->data_size)memcpy(user_image+h->code_size,image.data,(size_t)h->data_size);
@@ -148,6 +148,6 @@ int yn_yex_execute(const void *file,size_t size){
     memset(user_stack,0,sizeof(user_stack));
     yn_user_exit_requested=0;user_exit_status=0;
     tss.rsp0=(uint64_t)(uintptr_t)(kernel_user_stack+sizeof(kernel_user_stack));
-    yn_enter_user(USER_BASE+h->entry_offset,USER_STACK_TOP-16u);
+    yn_enter_user(USER_BASE+h->entry_offset,USER_STACK_TOP-8u);
     return yn_user_exit_requested?user_exit_status:-1;
 }
