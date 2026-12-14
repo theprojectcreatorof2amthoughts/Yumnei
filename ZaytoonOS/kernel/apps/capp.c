@@ -455,7 +455,7 @@ int capp_install(const char *path)
 
 static int hello_main(const capp_context_t *ctx)
 {
-    ctx->writeln("Hello from ZaytoonOS — a native .capp executable.");
+    ctx->writeln("Hello from Yumnei — a native .capp executable.");
     if (ctx->argc > 1) {
         ctx->write("args:");
         for (int i = 1; i < ctx->argc; ++i) { ctx->write(" "); ctx->write(ctx->argv[i]); }
@@ -467,7 +467,7 @@ static int hello_main(const capp_context_t *ctx)
 static int sysinfo_main(const capp_context_t *ctx)
 {
     char buf[96];
-    ctx->writeln("─────────────── ZaytoonOS System Info ───────────────");
+    ctx->writeln("─────────────── Yumnei System Info ───────────────");
     ctx->writeln("  Arch    : x86 32-bit protected mode");
     ctx->writeln("  Bootload: GRUB2 multiboot2");
     ctx->writeln("  Memory  : bump heap + identity-mapped paging");
