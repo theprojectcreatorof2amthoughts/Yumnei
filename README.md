@@ -44,7 +44,7 @@ requires `grub-install`, the GRUB i386-pc modules, and `mke2fs`.
 ## x86-64 bootstrap development
 
 The legacy default build remains 32-bit while the x86-64 transition is developed
-and tested independently. From this `Yumnei/` directory, build the long-mode
+and tested independently. From the repository root, build the long-mode
 bootstrap image with:
 
     cd Yumnei
