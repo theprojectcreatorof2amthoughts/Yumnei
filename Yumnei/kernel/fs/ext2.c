@@ -106,16 +106,21 @@ int yn_ext2_read_inode(struct yn_ext2 *fs, uint32_t inode_number,
     uint32_t group = (inode_number - 1u) / fs->inodes_per_group;
     uint32_t index = (inode_number - 1u) % fs->inodes_per_group;
     uint8_t group_buffer[4096];
-    if (fs->block_size > sizeof(group_buffer) ||
-        block_read(fs, fs->group_desc_block + (group * sizeof(struct ext2_group_disk)) / fs->block_size,
-                   group_buffer) != 0) return -1;
-    uint32_t desc_offset = (group * sizeof(struct ext2_group_disk)) % fs->block_size;
+    if (fs->block_size > sizeof(group_buffer)) return -1;
+    uint64_t descriptor_byte = (uint64_t)group * sizeof(struct ext2_group_disk);
+    uint64_t descriptor_block_offset = descriptor_byte / fs->block_size;
+    if (descriptor_block_offset > UINT32_MAX - fs->group_desc_block) return -1;
+    uint32_t descriptor_block = fs->group_desc_block + (uint32_t)descriptor_block_offset;
+    if (block_read(fs, descriptor_block, group_buffer) != 0) return -1;
+    uint32_t desc_offset = (uint32_t)(descriptor_byte % fs->block_size);
     if (desc_offset + sizeof(struct ext2_group_disk) > fs->block_size) return -1;
     const struct ext2_group_disk *gd =
         (const struct ext2_group_disk *)(group_buffer + desc_offset);
     uint32_t table = rd32((const uint8_t *)&gd->inode_table);
     uint64_t byte_offset = (uint64_t)index * fs->inode_size;
-    uint32_t inode_block = table + (uint32_t)(byte_offset / fs->block_size);
+    uint64_t inode_block_offset = byte_offset / fs->block_size;
+    if (table >= fs->blocks_count || inode_block_offset >= fs->blocks_count - table) return -1;
+    uint32_t inode_block = table + (uint32_t)inode_block_offset;
     uint32_t inode_offset = (uint32_t)(byte_offset % fs->block_size);
     uint8_t inode_buffer[4096];
     if (block_read(fs, inode_block, inode_buffer) != 0 ||
