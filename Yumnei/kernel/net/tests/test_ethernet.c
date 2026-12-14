@@ -44,7 +44,7 @@ int main(void)
     frame[12] = 0x86; frame[13] = 0xdd;
     assert(yn_net_parse_udp_ipv4(frame, length, &packet) != 0);
     length = make_frame(frame);
-    frame[14 + 20 + 4] = 0;
+    frame[14 + 20 + 5] = 0;
     assert(yn_net_parse_udp_ipv4(frame, length, &packet) != 0);
     puts("Yumnei network parser tests passed");
     return 0;
