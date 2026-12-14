@@ -31,7 +31,7 @@ void kernel_init(void)
     task_add(kernel_idle, "idle");
     sched_init();
     register_irq_handler(32, schedule);
-    printk("[kernel] ZaytoonOS initialized - waiting for keyboard input");
+    printk("[kernel] Yumnei initialized - waiting for keyboard input");
     irq_enable();
 }
 
