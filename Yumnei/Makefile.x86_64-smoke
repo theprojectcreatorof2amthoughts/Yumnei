@@ -61,15 +61,15 @@ demo-disk: $(OUT) demo-yex
 	$(PYTHON) tools/create_boot_disk.py --overwrite --rootfs $(ROOTFS_DIR) $(DISK_IMAGE) $(OUT) ../iso/boot/grub/grub.cfg
 
 run: iso disk
-	qemu-system-x86_64 -machine q35 -cpu max -m 512M -cdrom $(ISO) \
+	qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -cdrom $(ISO) \
 		-drive file=$(DISK_IMAGE),format=raw,if=ide,index=0 -boot d -serial stdio -display none
 
 run-disk: disk
-	qemu-system-x86_64 -machine q35 -cpu max -m 512M -drive file=$(DISK_IMAGE),format=raw,if=ide,index=0 \
+	qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -drive file=$(DISK_IMAGE),format=raw,if=ide,index=0 \
 		-boot c -serial stdio -display none
 
 run-demo: iso demo-disk
-	qemu-system-x86_64 -machine q35 -cpu max -m 512M -cdrom $(ISO) \
+	qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -cdrom $(ISO) \
 		-drive file=$(DISK_IMAGE),format=raw,if=ide,index=0 -boot d -serial stdio -display none
 
 test:
