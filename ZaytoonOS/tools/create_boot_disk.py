@@ -58,7 +58,7 @@ def format_partition(image: pathlib.Path, root: pathlib.Path, filesystem_uuid: s
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build a bootable ZaytoonOS hard-drive image.")
+    parser = argparse.ArgumentParser(description="Build a bootable Yumnei hard-drive image.")
     parser.add_argument("--overwrite", action="store_true", help="replace the generated output image")
     parser.add_argument("output", type=pathlib.Path)
     parser.add_argument("kernel", type=pathlib.Path)
