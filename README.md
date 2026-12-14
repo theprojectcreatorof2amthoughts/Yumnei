@@ -160,7 +160,7 @@ The kernel, ISO, and hard-drive image builds require Linux tools. On Windows,
 use WSL and install the required packages:
 
 ```bash
-sudo apt install -y build-essential grub-common grub2-common grub-pc-bin xorriso e2fsprogs python3
+sudo apt install -y build-essential grub-common grub2-common grub-pc-bin xorriso mtools e2fsprogs python3 qemu-system-x86
 ```
 
 Install WSL from PowerShell with `wsl --install` if it is not already set up.
