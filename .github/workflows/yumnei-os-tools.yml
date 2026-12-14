@@ -1,0 +1,41 @@
+name: Yumnei OS tooling
+
+on:
+  push:
+    paths:
+      - "Yumnei/tools/**"
+      - "Yumnei/tests/**"
+      - "Yumnei/packages/**"
+      - "Yumnei/Makefile"
+      - "Yumnei/docs/YUMNEI_OS_LAYOUT.md"
+      - ".github/workflows/yumnei-os-tools.yml"
+  pull_request:
+    paths:
+      - "Yumnei/tools/**"
+      - "Yumnei/tests/**"
+      - "Yumnei/packages/**"
+      - "Yumnei/Makefile"
+      - "Yumnei/docs/YUMNEI_OS_LAYOUT.md"
+      - ".github/workflows/yumnei-os-tools.yml"
+
+jobs:
+  rootfs-and-packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Test package manager
+        working-directory: Yumnei
+        run: make test-ypt
+      - name: Build root filesystem
+        working-directory: Yumnei
+        run: make rootfs ROOTFS_DIR=build/rootfs-ci
+      - name: Build and verify example package
+        working-directory: Yumnei
+        run: |
+          make package-example
+          python3 tools/ypt.py verify build/packages/hello-1.0.0.ypkg
+          python3 tools/ypt.py ins build/packages/hello-1.0.0.ypkg --root build/rootfs-ci
+          python3 tools/ypt.py list --root build/rootfs-ci
