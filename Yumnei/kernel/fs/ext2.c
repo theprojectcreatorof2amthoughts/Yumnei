@@ -205,7 +205,7 @@ int yn_ext2_list_dir(struct yn_ext2 *fs, const struct yn_ext2_inode *inode,
             uint16_t rec_len = rd16((const uint8_t *)&raw->rec_len);
             uint8_t name_len = raw->name_len;
             if (rec_len < 8u || (rec_len & 3u) || rec_len > limit - pos ||
-                name_len > rec_len - 8u || name_len > YN_EXT2_NAME_MAX) return -1;
+                name_len > rec_len - 8u) return -1;
             if (child) {
                 struct yn_ext2_dirent entry;
                 memset(&entry, 0, sizeof(entry));
