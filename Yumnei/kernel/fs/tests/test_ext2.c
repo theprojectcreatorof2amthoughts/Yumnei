@@ -43,9 +43,11 @@ int main(void){
     char data[4];assert(yn_ext2_read_file(&fs,&found,0,data,sizeof(data))==0);
     assert(memcmp(data,"YEX1",4)==0);
     struct yn_ext2_inode large;assert(yn_ext2_read_inode(&fs,13,&large)==0);
-    printf("large: size=%u mode=%x single=%u double=%u\\n",large.size,large.mode,large.blocks[12],large.blocks[13]);
+    fprintf(stderr,"large size=%u mode=%x single=%u double=%u blocksize=%u blocks=%u\\n",large.size,large.mode,large.blocks[12],large.blocks[13],fs.block_size,fs.blocks_count);
+    uint8_t indirect_debug[1024];read_block(NULL,11,indirect_debug,1024);fprintf(stderr,"double level-1=%u\\n",(unsigned)indirect_debug[0]);
+    read_block(NULL,12,indirect_debug,1024);fprintf(stderr,"double level-2=%u\\n",(unsigned)indirect_debug[0]);
     int large_rc=yn_ext2_read_file(&fs,&large,268u*1024u,data,sizeof(data));
-    printf("double-indirect read rc=%d\\n",large_rc);
+    fprintf(stderr,"double-indirect read rc=%d\\n",large_rc);
     assert(large_rc==0);
     assert(memcmp(data,"DIND",4)==0);
     assert(yn_ext2_lookup(&fs,"/missing",&found,NULL)!=0);
