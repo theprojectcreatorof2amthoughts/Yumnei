@@ -1,0 +1,55 @@
+CC ?= gcc
+LD ?= ld
+PYTHON ?= python3
+GRUB_MKRESCUE ?= grub-mkrescue
+BUILD_DIR := build-x86_64
+OUT := $(BUILD_DIR)/yumnei-x86_64.elf
+ISO := $(BUILD_DIR)/yumnei-x86_64.iso
+PACKAGE := $(BUILD_DIR)/yumnei-kernel-2.1-x86_64.ypkg
+PACKAGE_ROOT := $(BUILD_DIR)/package-root
+STAGING := $(BUILD_DIR)/iso
+CFLAGS := -m64 -std=gnu11 -ffreestanding -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -Wall -Wextra -O2
+LDFLAGS := -m elf_x86_64 -nostdlib -static -T linker64.ld
+
+.PHONY: all check iso run package clean
+
+all: check
+
+$(BUILD_DIR):
+	mkdir -p $@
+
+$(BUILD_DIR)/boot64.o: arch/x86_64/boot64.S | $(BUILD_DIR)
+	$(CC) -m64 -ffreestanding -fno-pic -fno-pie -c $< -o $@
+
+$(BUILD_DIR)/kernel64.o: arch/x86_64/kernel64.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(OUT): $(BUILD_DIR)/boot64.o $(BUILD_DIR)/kernel64.o linker64.ld
+	$(LD) $(LDFLAGS) -o $@ $(BUILD_DIR)/boot64.o $(BUILD_DIR)/kernel64.o
+
+check: $(OUT)
+	grub-file --is-x86-multiboot2 $(OUT)
+	@echo "Yumnei x86-64 Multiboot2 image is valid: $(OUT)"
+
+$(ISO): $(OUT) ../iso/boot/grub/grub.cfg
+	mkdir -p $(STAGING)/boot/grub
+	cp $(OUT) $(STAGING)/boot/krnl.elf
+	cp ../iso/boot/grub/grub.cfg $(STAGING)/boot/grub/grub.cfg
+	$(GRUB_MKRESCUE) -o $@ $(STAGING)
+
+iso: $(ISO)
+
+run: $(ISO)
+	qemu-system-x86_64 -machine q35 -cpu max -m 256M -cdrom $(ISO) -serial stdio -display none
+
+$(PACKAGE): $(OUT) tools/ypkg.py
+	rm -rf $(PACKAGE_ROOT)
+	mkdir -p $(PACKAGE_ROOT)/boot
+	cp $(OUT) $(PACKAGE_ROOT)/boot/yumnei-x86_64.elf
+	$(PYTHON) tools/ypkg.py pack $(PACKAGE_ROOT) $@ --name yumnei-kernel --version 2.1 --arch x86_64 --description "Yumnei x86-64 kernel bootstrap"
+
+package: $(PACKAGE)
+	@echo "Yumnei package created: $(PACKAGE)"
+
+clean:
+	rm -rf $(BUILD_DIR)
