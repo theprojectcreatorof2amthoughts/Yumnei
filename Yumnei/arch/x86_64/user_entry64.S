@@ -5,6 +5,10 @@ yn_enter_user:
     /* Save the kernel continuation; syscall exit returns here. */
     movq %rsp, yn_user_kernel_rsp(%rip)
     movw $0x1b, %ax
+    movw %ax, %ds
+    movw %ax, %es
+    movw %ax, %fs
+    movw %ax, %gs
     pushq %rax
     pushq %rsi
     pushfq
@@ -63,6 +67,9 @@ yn_int80_stub:
     iretq
 1:
     movq yn_user_kernel_rsp(%rip), %rsp
+    movw $0x10, %ax
+    movw %ax, %ds
+    movw %ax, %es
     ret
 .size yn_int80_stub,.-yn_int80_stub
 
