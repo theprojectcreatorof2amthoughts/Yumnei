@@ -77,7 +77,8 @@ int yn_ext2_mount(struct yn_ext2 *fs, yn_ext2_read_block_fn read_block,
         (const struct ext2_super_disk *)(super_block + first_offset);
     if (rd16((const uint8_t *)&sb->magic) != EXT2_SUPER_MAGIC) return -1;
     uint32_t log_size = rd32((const uint8_t *)&sb->log_block_size);
-    if (log_size > 2u) return -1;
+    /* The first x86-64 disk driver deliberately supports 1 KiB ext2 blocks. */
+    if (log_size != 0u) return -1;
     fs->block_size = 1024u << log_size;
     fs->blocks_count = rd32((const uint8_t *)&sb->blocks_count);
     fs->inodes_count = rd32((const uint8_t *)&sb->inodes_count);
