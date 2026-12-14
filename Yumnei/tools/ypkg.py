@@ -7,9 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
-import shutil
 import struct
-import sys
 import zipfile
 
 MAGIC = b"YPKG"
@@ -49,6 +47,8 @@ def load_package(directory: Path) -> tuple[dict, bytes]:
 
     files = []
     for path in sorted(root.rglob("*")):
+        if path.is_symlink():
+            fail("symbolic links are not supported: " + str(path.relative_to(root)))
         if path == manifest_path or not path.is_file():
             continue
         relative = path.relative_to(root).as_posix()
@@ -66,7 +66,6 @@ def load_package(directory: Path) -> tuple[dict, bytes]:
     metadata["format_version"] = VERSION
     metadata["files"] = files
 
-    payload_path = root / ".ypkg-payload.tmp"
     try:
         import io
         buffer = io.BytesIO()
