@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - "Yumnei/tools/**"
+      - "Yumnei/kernel/net/**"
+      - "Yumnei/userland/**"
       - "Yumnei/tests/**"
       - "Yumnei/packages/**"
       - "Yumnei/Makefile"
@@ -26,9 +28,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
+      - name: Compile Yumnei bootstrap tools
+        working-directory: Yumnei
+        run: python3 -m py_compile tools/ypt.py tools/mkrootfs.py tools/yumn-ins.py tools/wifi-manager.py tools/import_ca_bundle.py
       - name: Test package manager
         working-directory: Yumnei
         run: make test-ypt
+      - name: Test native network packet parser
+        working-directory: Yumnei
+        run: make -C kernel/net test
       - name: Build root filesystem
         working-directory: Yumnei
         run: make rootfs ROOTFS_DIR=build/rootfs-ci
