@@ -1,0 +1,11 @@
+{
+  "name": "hello",
+  "version": "1.0.0",
+  "architecture": "x86_64",
+  "description": "A tiny example package for the Yumnei package manager.",
+  "dependencies": [],
+  "files": [
+    "exf/hello",
+    "ess/share/doc/hello/README"
+  ]
+}

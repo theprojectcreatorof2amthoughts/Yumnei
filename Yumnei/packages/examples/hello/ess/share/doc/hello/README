@@ -1,0 +1,5 @@
+hello 1.0.0
+===========
+
+This is a package-layout fixture. The script is a POSIX-host test payload,
+not yet a native YEX executable.
