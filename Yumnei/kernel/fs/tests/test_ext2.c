@@ -28,6 +28,8 @@ static void setup(void){
     p32(disk[2],0);p32(disk[2]+8,5); /* inode table in group 0 */
     inode(2,0x41ed,1024,7);inode(11,0x41ed,1024,8);inode(12,0x81a4,4,9);
     inode(13,0x81a4,269u*1024u,14);
+    assert(inode_raw(13)[4] == 0x00 && inode_raw(13)[5] == 0x34 &&
+           inode_raw(13)[6] == 0x04 && inode_raw(13)[7] == 0x00);
     p32(inode_raw(13)+40u+12u*4u,10); /* single-indirect table */
     p32(inode_raw(13)+40u+13u*4u,11); /* double-indirect table */
     p32(disk[11],12);p32(disk[12],13);memcpy(disk[13],"DIND",4);
@@ -43,7 +45,7 @@ int main(void){
     char data[4];assert(yn_ext2_read_file(&fs,&found,0,data,sizeof(data))==0);
     assert(memcmp(data,"YEX1",4)==0);
     struct yn_ext2_inode large;assert(yn_ext2_read_inode(&fs,13,&large)==0);
-    fprintf(stderr,"large size=%u mode=%x single=%u double=%u blocksize=%u blocks=%u\\n",large.size,large.mode,large.blocks[12],large.blocks[13],fs.block_size,fs.blocks_count);
+    fprintf(stderr,"large size=%u inode-size=%u raw=%02x %02x %02x %02x mode=%x\\n",large.size,fs.inode_size,inode_raw(13)[4],inode_raw(13)[5],inode_raw(13)[6],inode_raw(13)[7],large.mode);
     uint8_t indirect_debug[1024];read_block(NULL,11,indirect_debug,1024);fprintf(stderr,"double level-1=%u\\n",(unsigned)indirect_debug[0]);
     read_block(NULL,12,indirect_debug,1024);fprintf(stderr,"double level-2=%u\\n",(unsigned)indirect_debug[0]);
     int large_rc=yn_ext2_read_file(&fs,&large,268u*1024u,data,sizeof(data));
