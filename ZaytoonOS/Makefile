@@ -5,8 +5,8 @@ BUILD_DIR = build
 APPCOMPILER_DIR = appcompiler
 GENERATED_CAPPS = kernel/apps/generated_capps.c
 PACKAGED_CAPPS = $(APPCOMPILER_DIR)/commandline.capp $(APPCOMPILER_DIR)/number_guess.capp $(APPCOMPILER_DIR)/zayflight.capp
-HDD_IMAGE = zaytoonos-data.img
-BOOT_DISK_IMAGE = zaytoonos-hdd.img
+HDD_IMAGE = yumnei-data.img
+BOOT_DISK_IMAGE = yumnei-hdd.img
 SRC_DIRS = . kernel kernel/arch kernel/irq kernel/mm kernel/drivers kernel/kernel kernel/user kernel/apps kernel/fs kernel/shell
 
 SRC_C = $(sort $(wildcard $(addsuffix /*.c,$(SRC_DIRS))))
@@ -16,7 +16,7 @@ OBJ = $(patsubst %.S,$(BUILD_DIR)/%.o,$(SRC_S)) $(patsubst %.c,$(BUILD_DIR)/%.o,
 
 DEP = $(OBJ:.o=.d)
 OUT = krnl.elf
-ISO_IMAGE = zaytoonos.iso
+ISO_IMAGE = yumnei.iso
 ISO_STAGING_DIR = $(BUILD_DIR)/iso
 
 all: $(GENERATED_CAPPS) $(OUT)
