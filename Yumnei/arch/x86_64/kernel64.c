@@ -85,10 +85,11 @@ static int parse_multiboot2_memory_map(uint32_t address){
 }
 
 static uint8_t yex_file[YEX_FILE_MAX] __attribute__((aligned(16)));
-static void list_entry(void *context,const char *name,uint32_t size){
+static int list_entry(void *context,const char *name,uint32_t size){
     (void)context;serial_print("  ");serial_print(name);
     if(size){serial_print("  (");serial_u32(size);serial_print(" bytes)");}
     serial_print("\n");
+    return 0;
 }
 static int has_suffix(const char *name,const char *suffix){
     size_t a=strlen(name),b=strlen(suffix);if(a<b)return 0;
@@ -96,12 +97,12 @@ static int has_suffix(const char *name,const char *suffix){
 }
 static int safe_executable_name(const char *name){
     if(!name||!*name||strlen(name)>96u)return 0;
-    for(const char *p=name;*p;p++)if(*p=='/'||*p=='\\'||*p==':'||*p==' '||*p=='\\t')return 0;
+    for(const char *p=name;*p;p++)if(*p=='/'||*p=='\\'||*p==':'||*p==' '||*p=='\t')return 0;
     return 1;
 }
 static int tokenize(char *line,char **argv){
     int argc=0;char *p=line;
-    while(*p&&argc<(int)SHELL_ARGS){while(*p==' '||*p=='\\t')*p++=0;if(!*p)break;argv[argc++]=p;while(*p&&*p!=' '&&*p!='\\t')p++;if(*p)*p++=0;}
+    while(*p&&argc<(int)SHELL_ARGS){while(*p==' '||*p=='\t')*p++=0;if(!*p)break;argv[argc++]=p;while(*p&&*p!=' '&&*p!='\t')p++;if(*p)*p++=0;}
     return argc;
 }
 static void shell_help(void){
@@ -149,7 +150,7 @@ static void shell_loop(void){
         serial_print("root$user: ");size_t pos=0;
         for(;;){char ch=serial_read();
             if(ch=='\r'||ch=='\n'){serial_print("\n");line[pos]=0;break;}
-            if(ch=='\\b'||(uint8_t)ch==0x7f){if(pos){pos--;serial_print("\b \b");}continue;}
+            if(ch=='\b'||(uint8_t)ch==0x7f){if(pos){pos--;serial_print("\b \b");}continue;}
             if((uint8_t)ch>=32u&&pos<SHELL_LINE_MAX-1u){line[pos++]=ch;serial_write(ch);}
         }
         int argc=tokenize(line,argv);if(!argc)continue;
