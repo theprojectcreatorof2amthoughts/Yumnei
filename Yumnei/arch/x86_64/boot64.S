@@ -19,7 +19,6 @@ mb2_header_end:
 .section .text
 .code32
 .global _start64
-.type _start64, @function
 .extern kernel64_main
 
 _start64:
@@ -142,4 +141,3 @@ boot_stack:
     .skip 16384
 boot_stack_top:
 
-.section .note.GNU-stack,"",@progbits
