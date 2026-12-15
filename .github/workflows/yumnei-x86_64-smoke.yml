@@ -53,8 +53,12 @@ jobs:
           fi
           cat qemu-smoke.log
           grep -q "Yumnei: mounted ext2 root" qemu-smoke.log
+          grep -q "1  NAME=Yumnei" qemu-smoke.log
+          grep -q "test.yex" qemu-smoke.log
           grep -q "cfl: copied test.yex -> /exf" qemu-smoke.log
           grep -q "Hello from Yumnei YEX!" qemu-smoke.log
+          grep -q "cmdchk: process exited with status 0" qemu-smoke.log
+          grep -q "/home/root" qemu-smoke.log
           grep -q "cmdchk: process exited with status 0" qemu-smoke.log
 
       - name: Upload QEMU diagnostic log
