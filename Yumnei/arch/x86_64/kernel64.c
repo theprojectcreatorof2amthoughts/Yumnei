@@ -193,21 +193,21 @@ static void shell_cat(const char *path){
 static void shell_list_file(const char *path){
     size_t size=0;
     if(yn_rootfs_read(path,yex_file,sizeof(yex_file),&size)!=0){
-        serial_print("lsf: file not found or too large\\n");return;
+        serial_print("lsf: file not found or too large\n");return;
     }
     uint32_t line_number=1;
     size_t start=0;
     for(size_t i=0;i<=size;i++){
-        if(i==size||yex_file[i]=='\\n'){
+        if(i==size||yex_file[i]=='\n'){
             serial_u32(line_number++);serial_print("  ");
             if(i>start)yn_console_write((const char *)yex_file+start,i-start);
-            serial_print("\\n");start=i+1;
+            serial_print("\n");start=i+1;
         }
     }
 }
 static void shell_echo(char **argv,int argc){
     for(int i=1;i<argc;i++){if(i>1)serial_write(' ');serial_print(argv[i]);}
-    serial_print("\\n");
+    serial_print("\n");
 }
 static void shell_loop(void){
     char line[SHELL_LINE_MAX];char *argv[SHELL_ARGS];char expanded_path[SHELL_LINE_MAX];
@@ -224,15 +224,15 @@ static void shell_loop(void){
         if(!strcmp(argv[0],"help"))shell_help();
         else if(!strcmp(argv[0],"ls")){const char *p=argc>1?shell_resolve_home(argv[1],expanded_path,sizeof(expanded_path)):yn_rootfs_cwd();if(p)shell_list(p);else serial_print("ls: path too long\n");}
         else if(!strcmp(argv[0],"lsf")){const char *p=argc==2?shell_resolve_home(argv[1],expanded_path,sizeof(expanded_path)):NULL;if(!p)serial_print("Usage: lsf <file>\n");else shell_list_file(p);}
-        else if(!strcmp(argv[0],"whoami"))serial_print("root\\n");
-        else if(!strcmp(argv[0],"uname"))serial_print("Yumnei 2.1 x86_64\\n");
+        else if(!strcmp(argv[0],"whoami"))serial_print("root\n");
+        else if(!strcmp(argv[0],"uname"))serial_print("Yumnei 2.1 x86_64\n");
         else if(!strcmp(argv[0],"echo"))shell_echo(argv,argc);
-        else if(!strncmp(argv[0],"./",2))shell_execute(argv[0]+2);
+        else if(!strncmp(argv[0],"./",2))shell_execute(argv[0]);
         else if(!strcmp(argv[0],"pwd")){serial_print(yn_rootfs_cwd());serial_print("\n");}
-        else if(!strcmp(argv[0],"cd")){if(argc<2||yn_rootfs_chdir(argv[1])!=0)serial_print("cd: directory not found\n");}
+        else if(!strcmp(argv[0],"cd")){const char *p=argc==2?shell_resolve_home(argv[1],expanded_path,sizeof(expanded_path)):NULL;if(!p||yn_rootfs_chdir(p)!=0)serial_print("cd: directory not found\n");}
         else if(!strcmp(argv[0],"cfl")){if(argc!=3)serial_print("Usage: cfl <file> /exf\n");else shell_copy(argv[1],argv[2]);}
         else if(!strcmp(argv[0],"cmdchk")){if(argc!=2)serial_print("Usage: cmdchk <name>\n");else shell_execute(argv[1]);}
-        else if(!strcmp(argv[0],"cat")){if(argc!=2)serial_print("Usage: cat <file>\n");else shell_cat(argv[1]);}
+        else if(!strcmp(argv[0],"cat")){const char *p=argc==2?shell_resolve_home(argv[1],expanded_path,sizeof(expanded_path)):NULL;if(!p)serial_print("Usage: cat <file>\n");else shell_cat(p);}
         else if(!strcmp(argv[0],"clear"))serial_print("\033[2J\033[H");
         else if(!strcmp(argv[0],"exit"))serial_print("The system shell cannot be exited.\n");
         else {serial_print("Unknown command: ");serial_print(argv[0]);serial_print("\n");}
