@@ -22,16 +22,29 @@ if [[ ! -f "${LIMINE_DIR}/limine-bios.sys" || ! -f "${LIMINE_DIR}/limine-bios-cd
     tar -xzf "${ARCHIVE}" -C "${LIMINE_DIR}"
 fi
 
-if [[ ! -f "${LIMINE_DIR}/limine" ]]; then
-    make -C "${LIMINE_DIR}"
+ASSET_DIR="$(dirname "$(find "${LIMINE_DIR}" -type f -name limine-bios.sys -print -quit)")"
+if [[ -z "${ASSET_DIR}" || "${ASSET_DIR}" == "." ]]; then
+    echo "error: limine-bios.sys was not found in the Limine archive" >&2
+    exit 1
 fi
 
-for file in limine limine-bios.sys limine-bios-cd.bin limine-uefi-cd.bin BOOTX64.EFI BOOTIA32.EFI; do
-    if [[ ! -f "${LIMINE_DIR}/${file}" ]]; then
+for file in limine-bios.sys limine-bios-cd.bin limine-uefi-cd.bin BOOTX64.EFI BOOTIA32.EFI; do
+    source_file="$(find "${ASSET_DIR}" -type f -name "${file}" -print -quit)"
+    if [[ -z "${source_file}" ]]; then
         echo "error: Limine binary release is missing ${file}" >&2
-        echo "Inspect ${ARCHIVE} and update tools/fetch-limine.sh for its archive layout." >&2
         exit 1
     fi
+    cp "${source_file}" "${LIMINE_DIR}/${file}"
 done
+
+if [[ ! -x "${LIMINE_DIR}/limine" ]]; then
+    make -C "${ASSET_DIR}"
+    tool="$(find "${ASSET_DIR}" -type f -name limine -perm -u+x -print -quit)"
+    if [[ -z "${tool}" ]]; then
+        echo "error: building Limine did not produce the limine host utility" >&2
+        exit 1
+    fi
+    cp "${tool}" "${LIMINE_DIR}/limine"
+fi
 
 echo "Limine ${LIMINE_VERSION} is ready in tools/limine."
