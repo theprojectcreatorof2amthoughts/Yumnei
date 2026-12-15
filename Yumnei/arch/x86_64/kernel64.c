@@ -141,6 +141,9 @@ static void shell_help(void){
     serial_print("  cfl <file> /exf       copy a file into /exf (RAM overlay)\n");
     serial_print("  cmdchk <name>         execute /exf/<name>.yex\n");
     serial_print("  cat <file>            print a text file\n");
+    serial_print("  lsf <file>            print a file with line numbers\n");
+    serial_print("  ./<program>           execute an installed YEX program\n");
+    serial_print("  whoami, uname         show session and system identity\n");
     serial_print("  help                  show this help\n");
 }
 static void shell_list(const char *path){
@@ -152,12 +155,15 @@ static void shell_copy(const char *source,const char *destination){
     else {serial_print("cfl: copied ");serial_print(source);serial_print(" -> /exf\n");}
 }
 static void shell_execute(const char *argument){
-    if(!safe_executable_name(argument)){serial_print("cmdchk: use an executable name without a path\n");return;}
+    int local=!strncmp(argument,"./",2);
+    if(local)argument+=2;
+    if(!safe_executable_name(argument)){serial_print("execute: use a simple program name\n");return;}
     char filename[112],path[128];
     size_t length=strlen(argument);
     if(has_suffix(argument,".yex"))strcpy(filename,argument);
-    else {if(length+5>=sizeof(filename)){serial_print("cmdchk: name too long\n");return;}strcpy(filename,argument);strcat(filename,".yex");}
-    strcpy(path,"/exf/");strcat(path,filename);
+    else {if(length+5>=sizeof(filename)){serial_print("execute: name too long\n");return;}strcpy(filename,argument);strcat(filename,".yex");}
+    if(local)strcpy(path,filename);
+    else {strcpy(path,"/exf/");strcat(path,filename);}
     size_t size=0;
     if(yn_rootfs_read(path,yex_file,sizeof(yex_file),&size)!=0){serial_print("cmdchk: executable not found: ");serial_print(path);serial_print("\n");return;}
     struct yn_yex_image image;
@@ -166,12 +172,45 @@ static void shell_execute(const char *argument){
     int status=yn_yex_execute(yex_file,size);
     serial_print("cmdchk: process exited with status ");serial_u32((uint32_t)status);serial_print("\n");
 }
+static const char *shell_resolve_home(const char *input,char *output,size_t capacity){
+    static const char home[]="/home/root";
+    if(strcmp(input,"-|")==0){
+        if(capacity<sizeof(home))return NULL;
+        memcpy(output,home,sizeof(home));return output;
+    }
+    if(strncmp(input,"-|/",3)==0){
+        size_t a=sizeof(home)-1u,b=strlen(input+3);
+        if(a+b+2u>capacity)return NULL;
+        memcpy(output,home,a);output[a]='/';memcpy(output+a+1u,input+3,b+1u);
+        return output;
+    }
+    return input;
+}
 static void shell_cat(const char *path){
     size_t size=0;if(yn_rootfs_read(path,yex_file,sizeof(yex_file),&size)!=0){serial_print("cat: file not found or too large\n");return;}
     yn_console_write((const char *)yex_file,size);if(!size||yex_file[size-1]!='\n')serial_print("\n");
 }
+static void shell_list_file(const char *path){
+    size_t size=0;
+    if(yn_rootfs_read(path,yex_file,sizeof(yex_file),&size)!=0){
+        serial_print("lsf: file not found or too large\n");return;
+    }
+    uint32_t line_number=1;
+    size_t start=0;
+    for(size_t i=0;i<=size;i++){
+        if(i==size||yex_file[i]=='\n'){
+            serial_u32(line_number++);serial_print("  ");
+            if(i>start)yn_console_write((const char *)yex_file+start,i-start);
+            serial_print("\n");start=i+1;
+        }
+    }
+}
+static void shell_echo(char **argv,int argc){
+    for(int i=1;i<argc;i++){if(i>1)serial_write(' ');serial_print(argv[i]);}
+    serial_print("\n");
+}
 static void shell_loop(void){
-    char line[SHELL_LINE_MAX];char *argv[SHELL_ARGS];
+    char line[SHELL_LINE_MAX];char *argv[SHELL_ARGS];char expanded_path[SHELL_LINE_MAX];
     serial_print("\nYumnei V2.1\nDistributed by YNU Systems\n");
     serial_print("Native x86-64 shell. Type help.\n");
     for(;;){
@@ -183,12 +222,17 @@ static void shell_loop(void){
         }
         int argc=tokenize(line,argv);if(!argc)continue;
         if(!strcmp(argv[0],"help"))shell_help();
-        else if(!strcmp(argv[0],"ls"))shell_list(argc>1?argv[1]:yn_rootfs_cwd());
+        else if(!strcmp(argv[0],"ls")){const char *p=argc>1?shell_resolve_home(argv[1],expanded_path,sizeof(expanded_path)):yn_rootfs_cwd();if(p)shell_list(p);else serial_print("ls: path too long\n");}
+        else if(!strcmp(argv[0],"lsf")){const char *p=argc==2?shell_resolve_home(argv[1],expanded_path,sizeof(expanded_path)):NULL;if(!p)serial_print("Usage: lsf <file>\n");else shell_list_file(p);}
+        else if(!strcmp(argv[0],"whoami"))serial_print("root\n");
+        else if(!strcmp(argv[0],"uname"))serial_print("Yumnei 2.1 x86_64\n");
+        else if(!strcmp(argv[0],"echo"))shell_echo(argv,argc);
+        else if(!strncmp(argv[0],"./",2))shell_execute(argv[0]);
         else if(!strcmp(argv[0],"pwd")){serial_print(yn_rootfs_cwd());serial_print("\n");}
-        else if(!strcmp(argv[0],"cd")){if(argc<2||yn_rootfs_chdir(argv[1])!=0)serial_print("cd: directory not found\n");}
+        else if(!strcmp(argv[0],"cd")){const char *p=argc==2?shell_resolve_home(argv[1],expanded_path,sizeof(expanded_path)):NULL;if(!p||yn_rootfs_chdir(p)!=0)serial_print("cd: directory not found\n");}
         else if(!strcmp(argv[0],"cfl")){if(argc!=3)serial_print("Usage: cfl <file> /exf\n");else shell_copy(argv[1],argv[2]);}
         else if(!strcmp(argv[0],"cmdchk")){if(argc!=2)serial_print("Usage: cmdchk <name>\n");else shell_execute(argv[1]);}
-        else if(!strcmp(argv[0],"cat")){if(argc!=2)serial_print("Usage: cat <file>\n");else shell_cat(argv[1]);}
+        else if(!strcmp(argv[0],"cat")){const char *p=argc==2?shell_resolve_home(argv[1],expanded_path,sizeof(expanded_path)):NULL;if(!p)serial_print("Usage: cat <file>\n");else shell_cat(p);}
         else if(!strcmp(argv[0],"clear"))serial_print("\033[2J\033[H");
         else if(!strcmp(argv[0],"exit"))serial_print("The system shell cannot be exited.\n");
         else {serial_print("Unknown command: ");serial_print(argv[0]);serial_print("\n");}

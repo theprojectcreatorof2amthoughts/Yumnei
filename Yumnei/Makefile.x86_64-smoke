@@ -3,8 +3,8 @@ LD ?= ld
 PYTHON ?= python3
 BUILD_DIR := build-x86_64
 OUT := $(BUILD_DIR)/yumnei-x86_64.elf
-ISO := $(BUILD_DIR)/yumnei-x86_64.iso
-DISK_IMAGE := $(BUILD_DIR)/yumnei-x86_64.img
+ISO := yumnei.iso
+DISK_IMAGE := yumnei-hdd.img
 ROOTFS_DIR := $(BUILD_DIR)/rootfs
 STAGING := $(BUILD_DIR)/iso
 LIMINE_DIR ?= ../tools/limine
@@ -21,9 +21,10 @@ ASM_SOURCES := arch/x86_64/boot64.S arch/x86_64/user_entry64.S
 OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SOURCES)) \
            $(patsubst %.S,$(BUILD_DIR)/%.o,$(ASM_SOURCES))
 
-.PHONY: all check limine-tools iso rootfs disk demo-yex demo-disk run run-disk run-demo test clean
+.PHONY: all check limine-tools iso rootfs disk demo-yex demo-disk run run-demo run-disk test clean install-image
 
-all: check
+# The normal system build now produces the 64-bit Yumnei V2.1 boot media.
+all: install-image
 
 $(BUILD_DIR):
 	mkdir -p $@
@@ -64,16 +65,19 @@ rootfs:
 	mkdir -p $(ROOTFS_DIR)
 	$(PYTHON) tools/mkrootfs.py --force $(ROOTFS_DIR)
 
-disk: $(OUT) rootfs
-	$(PYTHON) tools/create_boot_disk.py --overwrite --rootfs $(ROOTFS_DIR) $(DISK_IMAGE) $(OUT) ../iso/boot/grub/grub.cfg
-
 demo-yex: rootfs
-	$(PYTHON) tools/mkhello_yex.py $(ROOTFS_DIR)/home/root/test.yex
+	$(PYTHON) tools/mkhello_yex.py $(ROOTFS_DIR)/home/root/test.yex --message "Hello from Yumnei YEX!\\n"
 
-demo-disk: $(OUT) demo-yex
+disk: $(OUT) demo-yex
 	$(PYTHON) tools/create_boot_disk.py --data-only --overwrite --rootfs $(ROOTFS_DIR) $(DISK_IMAGE) $(OUT) ../iso/boot/grub/grub.cfg
 
-run: iso disk
+demo-disk: disk
+
+install-image: iso disk
+
+run-demo: run
+	
+run: install-image
 	qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -cdrom $(ISO) \
 		-drive file=$(DISK_IMAGE),format=raw,if=ide,index=0 -boot d -serial stdio -display none
 
@@ -81,13 +85,9 @@ run-disk: disk
 	qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -drive file=$(DISK_IMAGE),format=raw,if=ide,index=0 \
 		-boot c -serial stdio -display none
 
-run-demo: iso demo-disk
-	qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -cdrom $(ISO) \
-		-drive file=$(DISK_IMAGE),format=raw,if=ide,index=0 -boot d -serial stdio -display none
-
 test:
 	$(MAKE) -C kernel/fs test
 	$(MAKE) -C kernel/user test
 
 clean:
-	rm -rf $(BUILD_DIR)
+	rm -rf $(BUILD_DIR) $(ISO) $(DISK_IMAGE)

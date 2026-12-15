@@ -42,8 +42,9 @@ jobs:
         working-directory: Yumnei
         shell: bash
         run: |
+          make -f Makefile.x86_64-smoke install-image
           set +e
-          printf 'ls\ncfl test.yex /exf\ncmdchk test\n' | timeout 25s make -f Makefile.x86_64-smoke run-demo > qemu-smoke.log 2>&1
+          (sleep 2; printf 'ls\nlsf /etc/os-release\n./test\ncfl test.yex /exf\ncmdchk test\ncd -|\npwd\n') | timeout 25s qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -cdrom yumnei.iso -drive file=yumnei-hdd.img,format=raw,if=ide,index=0 -boot d -serial stdio -display none > qemu-smoke.log 2>&1
           status=$?
           set -e
           if [ "$status" -ne 124 ] && [ "$status" -ne 0 ]; then
@@ -53,9 +54,12 @@ jobs:
           fi
           cat qemu-smoke.log
           grep -q "Yumnei: mounted ext2 root" qemu-smoke.log
+          grep -q "1  NAME=Yumnei" qemu-smoke.log
+          grep -q "test.yex" qemu-smoke.log
           grep -q "cfl: copied test.yex -> /exf" qemu-smoke.log
           grep -q "Hello from Yumnei YEX!" qemu-smoke.log
           grep -q "cmdchk: process exited with status 0" qemu-smoke.log
+          grep -q "/home/root" qemu-smoke.log
 
       - name: Upload QEMU diagnostic log
         if: always()

@@ -1,4 +1,4 @@
-name: Yumnei Limine ISO
+name: Yumnei V2.1 system image
 
 on:
   push:
@@ -7,27 +7,32 @@ on:
       - "iso/boot/limine/**"
       - "tools/fetch-limine.sh"
       - ".github/workflows/yumnei-limine-iso.yml"
+      - "Makefile"
   pull_request:
     paths:
       - "Yumnei/**"
       - "iso/boot/limine/**"
       - "tools/fetch-limine.sh"
       - ".github/workflows/yumnei-limine-iso.yml"
+      - "Makefile"
 
 jobs:
-  bios-uefi-iso:
+  v21-system-image:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install ISO tooling
+      - name: Install system image tooling
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential binutils lld xorriso
-      - name: Build 32-bit kernel and hybrid Limine ISO
-        run: make -C Yumnei install-image
-      - name: Verify BIOS and UEFI boot entries
+          sudo apt-get install -y build-essential binutils lld grub-common e2fsprogs xorriso
+      - name: Build default Yumnei V2.1 x86-64 ISO and ext2 system disk
+        run: make install-image
+      - name: Verify ISO boot catalog and generated system disk
         working-directory: Yumnei
         run: |
           xorriso -indev yumnei.iso -report_el_torito plain | tee ../build-limine-eltorito.txt
           grep -qi "El Torito" ../build-limine-eltorito.txt
           test -s yumnei.iso
+          test -s yumnei-hdd.img
+          file build-x86_64/yumnei-x86_64.elf
+          grep -q 'Yumnei V2.1 (x86-64)' ../iso/boot/limine/limine.conf
