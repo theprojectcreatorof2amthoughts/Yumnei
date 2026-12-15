@@ -28,7 +28,7 @@ if [[ -z "${ASSET_DIR}" || "${ASSET_DIR}" == "." ]]; then
     exit 1
 fi
 
-for file in limine-bios.sys limine-bios-cd.bin limine-uefi-cd.bin BOOTX64.EFI BOOTIA32.EFI; do
+for file in limine-bios.sys limine-bios-cd.bin limine-uefi-cd.bin BOOTX64.EFI; do
     source_file="$(find "${ASSET_DIR}" -type f -name "${file}" -print -quit)"
     if [[ -z "${source_file}" ]]; then
         echo "error: Limine binary release is missing ${file}" >&2
@@ -36,6 +36,11 @@ for file in limine-bios.sys limine-bios-cd.bin limine-uefi-cd.bin BOOTX64.EFI BO
     fi
     cp "${source_file}" "${LIMINE_DIR}/${file}"
 done
+
+optional_ia32_efi="$(find "${ASSET_DIR}" -type f -name BOOTIA32.EFI -print -quit)"
+if [[ -n "${optional_ia32_efi}" ]]; then
+    cp "${optional_ia32_efi}" "${LIMINE_DIR}/BOOTIA32.EFI"
+fi
 
 if [[ ! -x "${LIMINE_DIR}/limine" ]]; then
     make -C "${ASSET_DIR}"
