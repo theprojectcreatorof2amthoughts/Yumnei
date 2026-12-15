@@ -72,7 +72,6 @@ $(ISO_IMAGE): $(OUT) ../iso/boot/limine/limine.conf limine-tools
 	cp $(LIMINE_BIOS_CD) $(ISO_STAGING_DIR)/boot/limine-bios-cd.bin
 	cp $(LIMINE_UEFI_CD) $(ISO_STAGING_DIR)/boot/limine-uefi-cd.bin
 	cp $(LIMINE_DIR)/BOOTX64.EFI $(ISO_STAGING_DIR)/EFI/BOOT/BOOTX64.EFI
-	cp $(LIMINE_DIR)/BOOTIA32.EFI $(ISO_STAGING_DIR)/EFI/BOOT/BOOTIA32.EFI
 	xorriso -as mkisofs -R -r -J -b boot/limine-bios-cd.bin -no-emul-boot -boot-load-size 4 -boot-info-table -hfsplus -apm-block-size 2048 --efi-boot boot/limine-uefi-cd.bin --efi-boot-part --efi-boot-image --protective-msdos-label $(ISO_STAGING_DIR) -o $@
 	$(LIMINE_BIN) bios-install $@
 
