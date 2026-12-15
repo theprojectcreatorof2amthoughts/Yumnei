@@ -25,6 +25,10 @@ DEP = $(OBJ:.o=.d)
 OUT = krnl.elf
 ISO_IMAGE = yumnei.iso
 ISO_STAGING_DIR = $(BUILD_DIR)/iso
+LIMINE_DIR ?= ../tools/limine
+LIMINE_BIN = $(LIMINE_DIR)/limine
+LIMINE_BIOS_CD = $(LIMINE_DIR)/limine-bios-cd.bin
+LIMINE_UEFI_CD = $(LIMINE_DIR)/limine-uefi-cd.bin
 
 all: $(GENERATED_CAPPS) $(OUT)
 
@@ -56,11 +60,21 @@ $(OUT): $(GENERATED_CAPPS) $(OBJ)
 	@mkdir -p $(dir $@)
 	$(CC) $(LDFLAGS) $(BUILD_DIR)/kernel/arch/boot.o $(filter-out $(BUILD_DIR)/kernel/arch/boot.o, $(OBJ)) -o $@
 
-$(ISO_IMAGE): $(OUT) ../iso/boot/grub/grub.cfg
-	mkdir -p $(ISO_STAGING_DIR)/boot/grub
+limine-tools:
+	../tools/fetch-limine.sh
+
+$(ISO_IMAGE): $(OUT) ../iso/boot/limine/limine.conf limine-tools
+	rm -rf $(ISO_STAGING_DIR)
+	mkdir -p $(ISO_STAGING_DIR)/boot $(ISO_STAGING_DIR)/EFI/BOOT
 	cp $(OUT) $(ISO_STAGING_DIR)/boot/krnl.elf
-	cp ../iso/boot/grub/grub.cfg $(ISO_STAGING_DIR)/boot/grub/grub.cfg
-	grub-mkrescue -o $@ $(ISO_STAGING_DIR)
+	cp ../iso/boot/limine/limine.conf $(ISO_STAGING_DIR)/boot/limine.conf
+	cp $(LIMINE_DIR)/limine-bios.sys $(ISO_STAGING_DIR)/boot/limine-bios.sys
+	cp $(LIMINE_BIOS_CD) $(ISO_STAGING_DIR)/boot/limine-bios-cd.bin
+	cp $(LIMINE_UEFI_CD) $(ISO_STAGING_DIR)/boot/limine-uefi-cd.bin
+	cp $(LIMINE_DIR)/BOOTX64.EFI $(ISO_STAGING_DIR)/EFI/BOOT/BOOTX64.EFI
+	cp $(LIMINE_DIR)/BOOTIA32.EFI $(ISO_STAGING_DIR)/EFI/BOOT/BOOTIA32.EFI
+	xorriso -as mkisofs -R -r -J -b boot/limine-bios-cd.bin -no-emul-boot -boot-load-size 4 -boot-info-table -hfsplus -apm-block-size 2048 --efi-boot boot/limine-uefi-cd.bin --efi-boot-part --efi-boot-image --protective-msdos-label $(ISO_STAGING_DIR) -o $@
+	$(LIMINE_BIN) bios-install $@
 
 $(BOOT_DISK_IMAGE): $(OUT) ../iso/boot/grub/grub.cfg tools/create_boot_disk.py
 	python3 tools/create_boot_disk.py --overwrite $@ $(OUT) ../iso/boot/grub/grub.cfg
@@ -109,6 +123,6 @@ test-ypt:
 
 .PHONY: rootfs package-example test-ypt
 
-.PHONY: all install-image disk-image run run-iso run-disk-image x86_64-smoke x86_64-run clean
+.PHONY: all limine-tools install-image disk-image run run-iso run-disk-image x86_64-smoke x86_64-run clean
 
 -include $(DEP)
