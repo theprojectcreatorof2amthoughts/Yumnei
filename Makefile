@@ -1,5 +1,5 @@
 # Convenience entry point for the Yumnei source tree.
-.PHONY: all clean run run-iso run-disk-image x86_64-smoke x86_64-run rootfs test-ypt
+.PHONY: all clean run install-image run-iso run-disk-image x86_64-smoke x86_64-run rootfs test-ypt
 
 all:
 	$(MAKE) -C Yumnei all
@@ -9,6 +9,9 @@ clean:
 
 run:
 	$(MAKE) -C Yumnei run
+
+install-image:
+	$(MAKE) -C Yumnei install-image
 
 run-iso:
 	$(MAKE) -C Yumnei run-iso
