@@ -1,5 +1,5 @@
 # Convenience entry point for the Yumnei source tree.
-.PHONY: all clean iso limine-fetch run run-iso run-disk-image x86_64-smoke x86_64-run rootfs test-ypt
+.PHONY: all clean iso limine-fetch run install-image run-iso run-disk-image x86_64-smoke x86_64-run rootfs test-ypt
 
 all:
 	$(MAKE) -C Yumnei all
@@ -7,7 +7,9 @@ all:
 limine-fetch:
 	$(MAKE) -C Yumnei limine-tools
 
-iso:
+iso: install-image
+
+install-image:
 	$(MAKE) -C Yumnei install-image
 
 clean:
