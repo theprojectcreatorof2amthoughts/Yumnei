@@ -43,7 +43,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          printf 'ls\ncfl test.yex /exf\ncmdchk test\n' | timeout 25s make -f Makefile.x86_64-smoke run-demo > qemu-smoke.log 2>&1
+          (sleep 2; printf 'ls\nlsf /etc/os-release\n./test\ncfl test.yex /exf\ncmdchk test\ncd -|\npwd\n') | timeout 25s make -f Makefile.x86_64-smoke run-demo > qemu-smoke.log 2>&1
           status=$?
           set -e
           if [ "$status" -ne 124 ] && [ "$status" -ne 0 ]; then
@@ -59,7 +59,6 @@ jobs:
           grep -q "Hello from Yumnei YEX!" qemu-smoke.log
           grep -q "cmdchk: process exited with status 0" qemu-smoke.log
           grep -q "/home/root" qemu-smoke.log
-          grep -q "cmdchk: process exited with status 0" qemu-smoke.log
 
       - name: Upload QEMU diagnostic log
         if: always()
