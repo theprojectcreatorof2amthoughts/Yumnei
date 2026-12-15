@@ -141,6 +141,9 @@ static void shell_help(void){
     serial_print("  cfl <file> /exf       copy a file into /exf (RAM overlay)\n");
     serial_print("  cmdchk <name>         execute /exf/<name>.yex\n");
     serial_print("  cat <file>            print a text file\n");
+    serial_print("  lsf <file>            print a file with line numbers\n");
+    serial_print("  ./<program>           execute an installed YEX program\n");
+    serial_print("  whoami, uname         show session and system identity\n");
     serial_print("  help                  show this help\n");
 }
 static void shell_list(const char *path){
@@ -170,6 +173,25 @@ static void shell_cat(const char *path){
     size_t size=0;if(yn_rootfs_read(path,yex_file,sizeof(yex_file),&size)!=0){serial_print("cat: file not found or too large\n");return;}
     yn_console_write((const char *)yex_file,size);if(!size||yex_file[size-1]!='\n')serial_print("\n");
 }
+static void shell_list_file(const char *path){
+    size_t size=0;
+    if(yn_rootfs_read(path,yex_file,sizeof(yex_file),&size)!=0){
+        serial_print("lsf: file not found or too large\\n");return;
+    }
+    uint32_t line_number=1;
+    size_t start=0;
+    for(size_t i=0;i<=size;i++){
+        if(i==size||yex_file[i]=='\\n'){
+            serial_u32(line_number++);serial_print("  ");
+            if(i>start)yn_console_write((const char *)yex_file+start,i-start);
+            serial_print("\\n");start=i+1;
+        }
+    }
+}
+static void shell_echo(char **argv,int argc){
+    for(int i=1;i<argc;i++){if(i>1)serial_write(' ');serial_print(argv[i]);}
+    serial_print("\\n");
+}
 static void shell_loop(void){
     char line[SHELL_LINE_MAX];char *argv[SHELL_ARGS];
     serial_print("\nYumnei V2.1\nDistributed by YNU Systems\n");
@@ -184,6 +206,11 @@ static void shell_loop(void){
         int argc=tokenize(line,argv);if(!argc)continue;
         if(!strcmp(argv[0],"help"))shell_help();
         else if(!strcmp(argv[0],"ls"))shell_list(argc>1?argv[1]:yn_rootfs_cwd());
+        else if(!strcmp(argv[0],"lsf")){if(argc!=2)serial_print("Usage: lsf <file>\\n");else shell_list_file(argv[1]);}
+        else if(!strcmp(argv[0],"whoami"))serial_print("root\\n");
+        else if(!strcmp(argv[0],"uname"))serial_print("Yumnei 2.1 x86_64\\n");
+        else if(!strcmp(argv[0],"echo"))shell_echo(argv,argc);
+        else if(!strncmp(argv[0],"./",2))shell_execute(argv[0]+2);
         else if(!strcmp(argv[0],"pwd")){serial_print(yn_rootfs_cwd());serial_print("\n");}
         else if(!strcmp(argv[0],"cd")){if(argc<2||yn_rootfs_chdir(argv[1])!=0)serial_print("cd: directory not found\n");}
         else if(!strcmp(argv[0],"cfl")){if(argc!=3)serial_print("Usage: cfl <file> /exf\n");else shell_copy(argv[1],argv[2]);}
