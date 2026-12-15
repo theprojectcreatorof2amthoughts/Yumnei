@@ -61,7 +61,7 @@ $(OUT): $(GENERATED_CAPPS) $(OBJ)
 	$(CC) $(LDFLAGS) $(BUILD_DIR)/kernel/arch/boot.o $(filter-out $(BUILD_DIR)/kernel/arch/boot.o, $(OBJ)) -o $@
 
 limine-tools:
-	../tools/fetch-limine.sh
+	bash ../tools/fetch-limine.sh
 
 $(ISO_IMAGE): $(OUT) ../iso/boot/limine/limine.conf limine-tools
 	rm -rf $(ISO_STAGING_DIR)
