@@ -44,7 +44,7 @@ check: $(OUT)
 	@echo "Yumnei x86-64 kernel with ext2 root and YEX runtime is valid: $(OUT)"
 
 limine-tools:
-	../tools/fetch-limine.sh
+	bash ../tools/fetch-limine.sh
 
 $(ISO): $(OUT) ../iso/boot/limine/limine.conf limine-tools
 	rm -rf $(STAGING)
