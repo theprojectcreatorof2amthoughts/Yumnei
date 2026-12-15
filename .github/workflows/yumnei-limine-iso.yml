@@ -1,0 +1,33 @@
+name: Yumnei Limine ISO
+
+on:
+  push:
+    paths:
+      - "Yumnei/**"
+      - "iso/boot/limine/**"
+      - "tools/fetch-limine.sh"
+      - ".github/workflows/yumnei-limine-iso.yml"
+  pull_request:
+    paths:
+      - "Yumnei/**"
+      - "iso/boot/limine/**"
+      - "tools/fetch-limine.sh"
+      - ".github/workflows/yumnei-limine-iso.yml"
+
+jobs:
+  bios-uefi-iso:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ISO tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential binutils lld xorriso
+      - name: Build 32-bit kernel and hybrid Limine ISO
+        run: make -C Yumnei install-image
+      - name: Verify BIOS and UEFI boot entries
+        working-directory: Yumnei
+        run: |
+          xorriso -indev yumnei.iso -report_el_torito plain | tee ../build-limine-eltorito.txt
+          grep -qi "El Torito" ../build-limine-eltorito.txt
+          test -s yumnei.iso

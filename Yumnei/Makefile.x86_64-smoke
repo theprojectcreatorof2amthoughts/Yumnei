@@ -7,6 +7,10 @@ ISO := $(BUILD_DIR)/yumnei-x86_64.iso
 DISK_IMAGE := $(BUILD_DIR)/yumnei-x86_64.img
 ROOTFS_DIR := $(BUILD_DIR)/rootfs
 STAGING := $(BUILD_DIR)/iso
+LIMINE_DIR ?= ../tools/limine
+LIMINE_BIN = $(LIMINE_DIR)/limine
+LIMINE_BIOS_CD = $(LIMINE_DIR)/limine-bios-cd.bin
+LIMINE_UEFI_CD = $(LIMINE_DIR)/limine-uefi-cd.bin
 CFLAGS := -m64 -std=gnu11 -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -Wall -Wextra -O2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -I.
 ASFLAGS := -m64 -ffreestanding -fno-pic -fno-pie
 LDFLAGS := -m elf_x86_64 -nostdlib -static -T linker64.ld
@@ -17,7 +21,7 @@ ASM_SOURCES := arch/x86_64/boot64.S arch/x86_64/user_entry64.S
 OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SOURCES)) \
            $(patsubst %.S,$(BUILD_DIR)/%.o,$(ASM_SOURCES))
 
-.PHONY: all check iso rootfs disk demo-yex demo-disk run run-disk run-demo test clean
+.PHONY: all check limine-tools iso rootfs disk demo-yex demo-disk run run-disk run-demo test clean
 
 all: check
 
@@ -39,11 +43,20 @@ check: $(OUT)
 	grub-file --is-x86-multiboot2 $(OUT)
 	@echo "Yumnei x86-64 kernel with ext2 root and YEX runtime is valid: $(OUT)"
 
-$(ISO): $(OUT) ../iso/boot/grub/grub.cfg
-	mkdir -p $(STAGING)/boot/grub
+limine-tools:
+	bash ../tools/fetch-limine.sh
+
+$(ISO): $(OUT) ../iso/boot/limine/limine.conf limine-tools
+	rm -rf $(STAGING)
+	mkdir -p $(STAGING)/boot $(STAGING)/EFI/BOOT
 	cp $(OUT) $(STAGING)/boot/krnl.elf
-	cp ../iso/boot/grub/grub.cfg $(STAGING)/boot/grub/grub.cfg
-	grub-mkrescue -o $@ $(STAGING)
+	cp ../iso/boot/limine/limine.conf $(STAGING)/boot/limine.conf
+	cp $(LIMINE_DIR)/limine-bios.sys $(STAGING)/boot/limine-bios.sys
+	cp $(LIMINE_BIOS_CD) $(STAGING)/boot/limine-bios-cd.bin
+	cp $(LIMINE_UEFI_CD) $(STAGING)/boot/limine-uefi-cd.bin
+	cp $(LIMINE_DIR)/BOOTX64.EFI $(STAGING)/EFI/BOOT/BOOTX64.EFI
+	xorriso -as mkisofs -R -r -J -b boot/limine-bios-cd.bin -no-emul-boot -boot-load-size 4 -boot-info-table -hfsplus -apm-block-size 2048 --efi-boot boot/limine-uefi-cd.bin --efi-boot-part --efi-boot-image --protective-msdos-label $(STAGING) -o $@
+	$(LIMINE_BIN) bios-install $@
 
 iso: $(ISO)
 
