@@ -21,7 +21,7 @@ ASM_SOURCES := arch/x86_64/boot64.S arch/x86_64/user_entry64.S
 OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SOURCES)) \
            $(patsubst %.S,$(BUILD_DIR)/%.o,$(ASM_SOURCES))
 
-.PHONY: all check limine-tools iso rootfs disk demo-yex run run-disk test clean install-image
+.PHONY: all check limine-tools iso rootfs disk demo-yex demo-disk run run-demo run-disk test clean install-image
 
 # The normal system build now produces the 64-bit Yumnei V2.1 boot media.
 all: install-image
@@ -66,13 +66,17 @@ rootfs:
 	$(PYTHON) tools/mkrootfs.py --force $(ROOTFS_DIR)
 
 demo-yex: rootfs
-	$(PYTHON) tools/mkhello_yex.py $(ROOTFS_DIR)/home/root/hello.yex --message "Hello from Yumnei V2.1!\\n"
+	$(PYTHON) tools/mkhello_yex.py $(ROOTFS_DIR)/home/root/test.yex --message "Hello from Yumnei YEX!\\n"
 
 disk: $(OUT) demo-yex
 	$(PYTHON) tools/create_boot_disk.py --data-only --overwrite --rootfs $(ROOTFS_DIR) $(DISK_IMAGE) $(OUT) ../iso/boot/grub/grub.cfg
 
+demo-disk: disk
+
 install-image: iso disk
 
+run-demo: run
+	
 run: install-image
 	qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -cdrom $(ISO) \
 		-drive file=$(DISK_IMAGE),format=raw,if=ide,index=0 -boot d -serial stdio -display none
