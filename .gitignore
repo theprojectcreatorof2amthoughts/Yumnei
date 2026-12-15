@@ -9,3 +9,5 @@ APPCOMPILEFOLDER/
 /Yumnei/yumnei-data.img
 /Yumnei/yumnei-hdd.img
 /Yumnei/appcompiler/*.builder
+/tools/limine/
+/tools/limine-binary.tar.gz
