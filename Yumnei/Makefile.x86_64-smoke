@@ -66,7 +66,7 @@ rootfs:
 	$(PYTHON) tools/mkrootfs.py --force $(ROOTFS_DIR)
 
 demo-yex: rootfs
-	$(PYTHON) tools/mkhello_yex.py $(ROOTFS_DIR)/exf/hello.yex --message "Hello from Yumnei V2.1!\\n"
+	$(PYTHON) tools/mkhello_yex.py $(ROOTFS_DIR)/home/root/hello.yex --message "Hello from Yumnei V2.1!\\n"
 
 disk: $(OUT) demo-yex
 	$(PYTHON) tools/create_boot_disk.py --data-only --overwrite --rootfs $(ROOTFS_DIR) $(DISK_IMAGE) $(OUT) ../iso/boot/grub/grub.cfg
