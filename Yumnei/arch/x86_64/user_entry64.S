@@ -1,6 +1,5 @@
 .section .text
 .global yn_enter_user
-.type yn_enter_user,@function
 yn_enter_user:
     /* Save the kernel continuation; syscall exit returns here. */
     movq %rsp, yn_user_kernel_rsp(%rip)
@@ -23,10 +22,8 @@ yn_enter_user:
     xorq %rdi, %rdi
     xorq %rsi, %rsi
     iretq
-.size yn_enter_user,.-yn_enter_user
 
 .global yn_int80_stub
-.type yn_int80_stub,@function
 yn_int80_stub:
     cld
     pushq %rax
@@ -73,7 +70,6 @@ yn_int80_stub:
     movw %ax, %ds
     movw %ax, %es
     ret
-.size yn_int80_stub,.-yn_int80_stub
 
 .section .bss
 .align 8
@@ -84,4 +80,3 @@ yn_user_exit_requested:
 .global yn_user_kernel_rsp
 yn_user_kernel_rsp:
     .quad 0
-.section .note.GNU-stack,"",@progbits
