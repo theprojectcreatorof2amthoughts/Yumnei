@@ -75,8 +75,8 @@ $(ISO_IMAGE): $(OUT) ../iso/boot/limine/limine.conf limine-tools
 	xorriso -as mkisofs -R -r -J -b boot/limine-bios-cd.bin -no-emul-boot -boot-load-size 4 -boot-info-table -hfsplus -apm-block-size 2048 --efi-boot boot/limine-uefi-cd.bin --efi-boot-part --efi-boot-image --protective-msdos-label $(ISO_STAGING_DIR) -o $@
 	$(LIMINE_BIN) bios-install $@
 
-$(BOOT_DISK_IMAGE): $(OUT) ../iso/boot/grub/grub.cfg tools/create_boot_disk.py
-	python3 tools/create_boot_disk.py --overwrite $@ $(OUT) ../iso/boot/grub/grub.cfg
+$(BOOT_DISK_IMAGE): $(OUT) ../iso/boot/grub/grub.cfg tools/create_boot_disk.py rootfs
+	python3 tools/create_boot_disk.py --overwrite --rootfs $(ROOTFS_DIR) $@ $(OUT) ../iso/boot/grub/grub.cfg
 
 install-image: $(ISO_IMAGE)
 
@@ -109,7 +109,7 @@ ROOTFS_DIR ?= build/rootfs
 YPKG_EXAMPLE = build/packages/hello-1.0.0.ypkg
 
 rootfs:
-	python3 tools/mkrootfs.py $(ROOTFS_DIR)
+	python3 tools/mkrootfs.py --force $(ROOTFS_DIR)
 
 package-example: $(YPKG_EXAMPLE)
 
