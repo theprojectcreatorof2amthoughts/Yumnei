@@ -12,8 +12,8 @@ BUILD_DIR = build
 APPCOMPILER_DIR = appcompiler
 GENERATED_CAPPS = kernel/apps/generated_capps.c
 PACKAGED_CAPPS = $(APPCOMPILER_DIR)/commandline.capp $(APPCOMPILER_DIR)/number_guess.capp $(APPCOMPILER_DIR)/zayflight.capp
-HDD_IMAGE = yumnei-data.img
-BOOT_DISK_IMAGE = yumnei-hdd.img
+HDD_IMAGE = yumnei-legacy-data.img
+BOOT_DISK_IMAGE = yumnei-legacy-hdd.img
 SRC_DIRS = . kernel kernel/arch kernel/irq kernel/mm kernel/drivers kernel/kernel kernel/user kernel/apps kernel/fs kernel/shell
 
 SRC_C = $(sort $(filter-out kernel/fs/ext2.c kernel/user/yex.c,$(wildcard $(addsuffix /*.c,$(SRC_DIRS)))))
@@ -123,7 +123,7 @@ test-ypt:
 
 .PHONY: all v21 install-image disk-image run run-iso run-disk-image x86_64-smoke x86_64-run legacy legacy-run legacy-iso legacy-disk-image limine-tools clean rootfs package-example test-ypt
 clean:
-	rm -rf $(BUILD_DIR) build-x86_64 $(OUT) $(ISO_IMAGE) yumnei.iso $(BOOT_DISK_IMAGE) yumnei-hdd.img
+	rm -rf $(BUILD_DIR) build-x86_64 $(OUT) $(ISO_IMAGE) yumnei.iso $(HDD_IMAGE) $(BOOT_DISK_IMAGE)
 	$(MAKE) -C $(APPCOMPILER_DIR) clean
 
 -include $(DEP)
