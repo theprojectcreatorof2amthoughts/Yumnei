@@ -1,5 +1,5 @@
-CC ?= clang
-LD ?= ld.lld
+CC = clang
+LD = ld.lld
 BUILD_DIR := build-i686
 OUT := $(BUILD_DIR)/yumnei-i686.elf
 ISO := yumnei-i686.iso
