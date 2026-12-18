@@ -88,6 +88,7 @@ run-disk: disk
 test:
 	$(MAKE) -C kernel/fs test
 	$(MAKE) -C kernel/user test
+	$(PYTHON) -m unittest discover -s tools/tests -p 'test_yex.py'
 
 clean:
 	rm -rf $(BUILD_DIR) $(ISO) $(DISK_IMAGE)
