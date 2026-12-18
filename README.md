@@ -4,7 +4,7 @@
 
 Yumnei is an independently bootable operating system and the kernel foundation for SetOS, a separate graphical operating system.
 
-**Current system:** Yumnei V2.1, targeting native x86-64 execution, the YEX v1 application format, and YPKG v1 packages. YNU Systems is the distributor. The 32-bit CAPP implementation is retained only as an explicitly selected legacy build; it is not the default system and is not part of the V2.1 userland.
+**Current system:** Yumnei V2.1, targeting native x86-64 execution, the YEX v1 application format, and YPKG v1 packages. YNU Systems is the distributor. The pre-V2.1 32-bit CAPP system is not part of the V2.1 build or userland.
 
 The V2.1 system direction is documented in [YUMNEI_V2.1_PLAN.md](./Yumnei/docs/YUMNEI_V2.1_PLAN.md). The implementation status document distinguishes working components from planned facilities.
 
@@ -28,14 +28,6 @@ Build or run the V2.1 kernel separately:
     make x86_64-run
 
 The default console uses VGA text output and PS/2 keyboard input. COM1 output is an optional, bounded diagnostic mirror; neither booting nor shell interaction depends on serial input.
-
-## Legacy 32-bit build
-
-The previous 32-bit CAPP system is no longer the default. It can still be built explicitly while old source is being retired:
-
-    make legacy
-
-Do not use the legacy target to build or test Yumnei V2.1.
 
 ## Yumnei V2.1 package format
 
