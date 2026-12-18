@@ -129,21 +129,21 @@ static int tokenize(char *line,char **argv){
 static void shell_execute(const char *argument)
 {
     if (!argument || strncmp(argument, "./", 2) != 0) {
-        console_write("exec: only local ./program execution is supported.\\n");
+        console_write("exec: only local ./program execution is supported.\n");
         return;
     }
     argument += 2;
     if (!safe_executable_name(argument)) {
-        console_write("exec: use a simple program name.\\n");
+        console_write("exec: use a simple program name.\n");
         return;
     }
     char filename[112];
     size_t length = strlen(argument);
     if (has_suffix(argument, ".yex")) {
-        if (length >= sizeof(filename)) { console_write("exec: name too long.\\n"); return; }
+        if (length >= sizeof(filename)) { console_write("exec: name too long.\n"); return; }
         memcpy(filename, argument, length + 1u);
     } else {
-        if (length + 5u > sizeof(filename)) { console_write("exec: name too long.\\n"); return; }
+        if (length + 5u > sizeof(filename)) { console_write("exec: name too long.\n"); return; }
         memcpy(filename, argument, length);
         memcpy(filename + length, ".yex", 5u);
     }
@@ -151,20 +151,20 @@ static void shell_execute(const char *argument)
     if (yn_rootfs_read(filename, yex_file, sizeof(yex_file), &size) != 0) {
         console_write("exec: executable not found: ");
         console_write(filename);
-        console_write("\\n");
+        console_write("\n");
         return;
     }
     struct yn_yex_image image;
     if (yn_yex_validate(yex_file, size, &image) != 0) {
-        console_write("exec: invalid or unsupported YEX v1 executable\\n");
+        console_write("exec: invalid or unsupported YEX v1 executable\n");
         return;
     }
     console_write(filename);
-    console_write("\\n");
+    console_write("\n");
     int status = yn_yex_execute(yex_file, size);
     console_write("exec: process exited with status ");
     console_u32((uint32_t)status);
-    console_write("\\n");
+    console_write("\n");
 }
 
 static void shell_help(void){
