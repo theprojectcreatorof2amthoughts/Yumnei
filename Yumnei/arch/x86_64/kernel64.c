@@ -24,8 +24,6 @@ struct mb2_mmap_entry { uint64_t base,length; uint32_t type,reserved; } __attrib
 static inline void outb(uint16_t port,uint8_t value){__asm__ volatile("outb %0,%1"::"a"(value),"Nd"(port));}
 static inline uint8_t inb(uint16_t port){uint8_t value;__asm__ volatile("inb %1,%0":"=a"(value):"Nd"(port));return value;}
 
-static void serial_write(char value){console_write_char(value);}
-static void serial_print(const char *text){if(text)console_write(text);}
 void yn_console_write(const char *data,size_t length){if(!data)return;for(size_t i=0;i<length;i++)console_write_char(data[i]);}
 #define PS2_DATA 0x60u
 #define PS2_STATUS 0x64u
@@ -73,9 +71,9 @@ static uint32_t read_le32(const uint8_t *p){
 static uint64_t read_le64(const uint8_t *p){
     return (uint64_t)read_le32(p)|((uint64_t)read_le32(p+4u)<<32);
 }
-static void serial_u32(uint32_t value){
+static void console_u32(uint32_t value){
     char digits[10];uint32_t count=0;
-    if(!value){serial_write('0');return;}
+    if(!value){console_write_char('0');return;}
     while(value&&count<sizeof(digits)){digits[count++]=(char)('0'+value%10u);value/=10u;}
     while(count)serial_write(digits[--count]);
 }
@@ -83,7 +81,7 @@ static const char *memory_type_name(uint32_t type){
     switch(type){case 1:return "available";case 2:return "reserved";case 3:return "ACPI-reclaimable";case 4:return "ACPI-NVS";case 5:return "bad";default:return "unknown";}
 }
 static int parse_multiboot2_memory_map(uint32_t address){
-    serial_print("MMAP: A entry\n");
+    console_write("MMAP: A entry\n");
     if(!address||(address&7u)||(uint64_t)address+sizeof(struct mb2_info_header)>BOOTSTRAP_IDENTITY_LIMIT){
         serial_print("Yumnei: invalid Multiboot2 information address.\n");return -1;
     }
@@ -259,7 +257,7 @@ static void shell_loop(void){
         else if(!strcmp(argv[0],"cfl")){if(argc!=3)serial_print("Usage: cfl <file> /exf\n");else shell_copy(argv[1],argv[2]);}
         else if(!strcmp(argv[0],"cmdchk")){if(argc!=2)serial_print("Usage: cmdchk <name>\n");else shell_execute(argv[1]);}
         else if(!strcmp(argv[0],"cat")){const char *p=argc==2?shell_resolve_home(argv[1],expanded_path,sizeof(expanded_path)):NULL;if(!p)serial_print("Usage: cat <file>\n");else shell_cat(p);}
-        else if(!strcmp(argv[0],"clear"))serial_print("\033[2J\033[H");
+        else if(!strcmp(argv[0],"clear"))console_clear();
         else if(!strcmp(argv[0],"exit"))serial_print("The system shell cannot be exited.\n");
         else {serial_print("Unknown command: ");serial_print(argv[0]);serial_print("\n");}
     }
