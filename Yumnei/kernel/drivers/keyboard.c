@@ -1,6 +1,7 @@
 #include "kernel/drivers/keyboard.h"
 #include "kernel/arch/io.h"
-#include "kernel/kernel/printk.h"\n#include "kernel/drivers/console.h"
+#include "kernel/kernel/printk.h"
+#include "kernel/drivers/console.h"
 #include "kernel/irq/pic.h"
 #include "kernel/types.h"
 
@@ -180,7 +181,6 @@ void keyboard_init(void)
         printk("[keyboard] PS/2 controller unavailable; keyboard input disabled");
         return;
     }
-    pic_unmask(1);
 }
 
 void keyboard_irq_handler(void)
