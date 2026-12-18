@@ -99,11 +99,11 @@ def convert_pe32plus(raw: bytes) -> tuple[bytes, int]:
     checked_range(peoff, 24, len(raw), "PE header")
     if raw[peoff:peoff + 4] != b"PE\0\0":
         raise YexError("invalid PE signature")
-    machine, section_count, _timestamp, _sym, _nsyms, opt_size, _chars = struct.unpack_from(
+    machine, section_count, _timestamp, _sym, _nsyms, opt_size, characteristics = struct.unpack_from(
         "<HHIIIHH", raw, peoff + 4
     )
-    if machine != 0x8664 or not section_count:
-        raise YexError("only x86-64 PE32+ executables are supported")
+    if machine != 0x8664 or not section_count or characteristics & 0x2000:
+        raise YexError("only x86-64 PE32+ executable images (not DLLs) are supported")
     opt = peoff + 24
     checked_range(opt, opt_size, len(raw), "PE optional header")
     if opt_size < 112 or struct.unpack_from("<H", raw, opt)[0] != 0x20b:
@@ -121,7 +121,7 @@ def convert_pe32plus(raw: bytes) -> tuple[bytes, int]:
     directory_start = opt + 112
     checked_range(directory_start, min(directory_count, 16) * 8, opt + opt_size, "PE data directories")
     forbidden = {1: "imports", 3: "exception/unwind metadata", 5: "base relocations",
-                 9: "TLS", 10: "load configuration", 13: "delay imports"}
+                 9: "TLS", 10: "load configuration", 13: "delay imports", 14: "CLR/.NET metadata"}
     for index, label in forbidden.items():
         if index < directory_count:
             rva, size = struct.unpack_from("<II", raw, directory_start + index * 8)
