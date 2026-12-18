@@ -3,6 +3,8 @@ name: Yumnei x86-64 bootstrap
 on:
   push:
     paths:
+      - "README.md"
+      - "Yumnei/docs/**"
       - "Yumnei/arch/x86_64/**"
       - "Yumnei/kernel/apps/**"
       - "Yumnei/kernel/drivers/**"
