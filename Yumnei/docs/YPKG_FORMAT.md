@@ -70,7 +70,7 @@ $outpt "pkgbld" #otp#
 !pkgup *.a => "*otp*/GYY.ypkg"
 ```
 
-Supported configuration directives are `$pkgname`, `$version`, `$arch`,
+Directory-qualified `!pkgup` patterns are resolved relative to the directory containing `ypkgconf.ypcf`; bare patterns such as `*.yex` are resolved relative to `$usedir`. This allows a single package config to collect executables from `build/`, headers from `yinclude/`, and libraries from `ylib/`. The conditional evaluator skips inactive branches, so `!errcd 1` inside a false branch is not executed.\n\nSupported configuration directives are `$pkgname`, `$version`, `$arch`,
 `$description`, `$depends`, `$usedir`, `$outpt`, `!if dir == 0`,
 `!if otp == 0`, `!else`, `!cont`, `!errcd`, `printf(...)`, `!cnvrt`,
 and `!pkgup`. The current builder accepts YEX files, `.hly`/C-family include
