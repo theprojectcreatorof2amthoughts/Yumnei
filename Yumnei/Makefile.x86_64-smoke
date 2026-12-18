@@ -79,7 +79,7 @@ run-demo: run
 	
 run: install-image
 	qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -cdrom $(ISO) \
-		-drive file=$(DISK_IMAGE),format=raw,if=ide,index=0 -boot d -serial stdio -display none
+		-drive file=$(DISK_IMAGE),format=raw,if=ide,index=0 -boot d
 
 run-disk: disk
 	qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -drive file=$(DISK_IMAGE),format=raw,if=ide,index=0 \
