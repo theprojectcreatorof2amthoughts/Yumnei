@@ -1,6 +1,6 @@
 #include <stdint.h>
 #include <stddef.h>
-#include <string.h>
+#include <string.h>\n#include "../../kernel/drivers/console.h"
 #include "rootfs64.h"
 #include "user_exec64.h"
 #include "../../kernel/user/yex.h"
@@ -22,24 +22,48 @@ struct mb2_mmap_entry { uint64_t base,length; uint32_t type,reserved; } __attrib
 static inline void outb(uint16_t port,uint8_t value){__asm__ volatile("outb %0,%1"::"a"(value),"Nd"(port));}
 static inline uint8_t inb(uint16_t port){uint8_t value;__asm__ volatile("inb %1,%0":"=a"(value):"Nd"(port));return value;}
 
-static void serial_init(void){
-    outb(0x3f9,0);outb(0x3fb,0x80);outb(0x3f8,3);outb(0x3f9,0);
-    outb(0x3fb,3);outb(0x3fa,0xc7);outb(0x3fc,0x0b);
+static void serial_write(char value){console_write_char(value);}
+static void serial_print(const char *text){if(text)console_write(text);}
+void yn_console_write(const char *data,size_t length){if(!data)return;for(size_t i=0;i<length;i++)console_write_char(data[i]);}
+#define PS2_DATA 0x60u
+#define PS2_STATUS 0x64u
+static bool keyboard_shift,keyboard_caps,keyboard_extended;
+static const char keyboard_map[128]={
+[0x02]='1',[0x03]='2',[0x04]='3',[0x05]='4',[0x06]='5',[0x07]='6',[0x08]='7',[0x09]='8',[0x0A]='9',[0x0B]='0',
+[0x0C]='-',[0x0D]='=',[0x0E]='\\b',[0x0F]='\\t',[0x10]='q',[0x11]='w',[0x12]='e',[0x13]='r',[0x14]='t',[0x15]='y',
+[0x16]='u',[0x17]='i',[0x18]='o',[0x19]='p',[0x1A]='[',[0x1B]=']',[0x1C]='\\n',[0x1E]='a',[0x1F]='s',[0x20]='d',
+[0x21]='f',[0x22]='g',[0x23]='h',[0x24]='j',[0x25]='k',[0x26]='l',[0x27]=';',[0x28]='\\'',[0x29]='`',[0x2B]='\\\\',
+[0x2C]='z',[0x2D]='x',[0x2E]='c',[0x2F]='v',[0x30]='b',[0x31]='n',[0x32]='m',[0x33]=',[',[0x34]='.',[0x35]='/',[0x39]=' '};
+static const char keyboard_shift_map[128]={
+[0x02]='!',[0x03]='@',[0x04]='#',[0x05]='$',[0x06]='%',[0x07]='^',[0x08]='&',[0x09]='*',[0x0A]='(',[0x0B]=')',
+[0x0C]='_',[0x0D]='+',[0x1A]='{',[0x1B]='}',[0x27]=':',[0x28]='"',[0x29]='~',[0x2B]='|',[0x33]='<',[0x34]='>',[0x35]='?'};
+static int keyboard_translate(u8 code){
+if(code==0xE0u||code==0xE1u){keyboard_extended=true;return -1;}
+if(keyboard_extended){keyboard_extended=false;return -1;}
+if(code==0x2Au||code==0x36u){keyboard_shift=true;return -1;}
+if(code==0xAAu||code==0xB6u){keyboard_shift=false;return -1;}
+if(code==0x3Au){keyboard_caps=!keyboard_caps;return -1;}
+if(code&0x80u)return -1;
+char c=keyboard_map[code];
+if(c>='a'&&c<='z'){if(keyboard_shift!=keyboard_caps)c=(char)(c-('a'-'A'));}
+else if(keyboard_shift&&keyboard_shift_map[code])c=keyboard_shift_map[code];
+return c?(unsigned char)c:-1;
 }
-static void serial_write(char value){
-    for(uint32_t timeout=0;timeout<1000000;timeout++)if(inb(0x3fd)&0x20u)break;
-    outb(0x3f8,(uint8_t)value);
+static bool keyboard_wait_input_empty(void){for(uint32_t i=0;i<100000u;i++){if((inb(PS2_STATUS)&2u)==0)return true;__asm__ volatile("pause");}return false;}
+static void keyboard_init(void){
+keyboard_shift=false;keyboard_caps=false;keyboard_extended=false;
+for(uint32_t i=0;i<32u&&(inb(PS2_STATUS)&1u);i++)(void)inb(PS2_DATA);
+if(!keyboard_wait_input_empty())return;
+outb(PS2_STATUS,0x20u);uint32_t timeout=100000u;
+while(timeout--&&!(inb(PS2_STATUS)&1u))__asm__ volatile("pause");
+if(!(inb(PS2_STATUS)&1u))return;
+uint8_t config=inb(PS2_DATA);config=(uint8_t)(config& (uint8_t)~0x11u);
+if(!keyboard_wait_input_empty())return;outb(PS2_STATUS,0x60u);
+if(!keyboard_wait_input_empty())return;outb(PS2_DATA,config);
+if(!keyboard_wait_input_empty())return;outb(PS2_STATUS,0xAEu);(void)keyboard_wait_input_empty();
 }
-static void serial_print(const char *text){
-    while(*text){if(*text=='\n')serial_write('\r');serial_write(*text++);}
-}
-void yn_console_write(const char *data,size_t length){
-    if(!data)return;
-    for(size_t i=0;i<length;i++){if(data[i]=='\n')serial_write('\r');serial_write(data[i]);}
-}
-static char serial_read(void){
-    while(!(inb(0x3fd)&1u))__asm__ volatile("pause");
-    return (char)inb(0x3f8);
+static char keyboard_read_char(void){
+for(;;){uint8_t status=inb(PS2_STATUS);if((status&1u)&&!(status&0x20u)){int c=keyboard_translate(inb(PS2_DATA));if(c>=0)return(char)c;}else __asm__ volatile("pause");}
 }
 static uint32_t read_le32(const uint8_t *p){
     return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);
@@ -215,7 +239,7 @@ static void shell_loop(void){
     serial_print("Native x86-64 shell. Type help.\n");
     for(;;){
         serial_print("root$user: ");size_t pos=0;
-        for(;;){char ch=serial_read();
+        for(;;){char ch=keyboard_read_char();
             if(ch=='\r'||ch=='\n'){serial_print("\n");line[pos]=0;break;}
             if(ch=='\b'||(uint8_t)ch==0x7f){if(pos){pos--;serial_print("\b \b");}continue;}
             if((uint8_t)ch>=32u&&pos<SHELL_LINE_MAX-1u){line[pos++]=ch;serial_write(ch);}
@@ -240,7 +264,7 @@ static void shell_loop(void){
 }
 
 void kernel64_main(uint32_t multiboot_magic,uint32_t multiboot_info){
-    serial_init();serial_print("\nYumnei V2.1\nDistributed by YNU Systems\n");
+    console_init();keyboard_init();serial_print("\nYumnei V2.1\nDistributed by YNU Systems\n");
     serial_print("Yumnei: entered x86-64 long mode.\n");
     if(multiboot_magic!=MB2_BOOT_MAGIC){serial_print("Yumnei: fatal: invalid Multiboot2 boot magic.\n");for(;;)__asm__ volatile("cli; hlt");}
     serial_print("Yumnei: Multiboot2 handoff verified.\n");
