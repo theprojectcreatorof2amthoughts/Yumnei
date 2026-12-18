@@ -27,6 +27,8 @@ static inline uint8_t inb(uint16_t port){uint8_t value;__asm__ volatile("inb %1,
 void yn_console_write(const char *data,size_t length){if(!data)return;for(size_t i=0;i<length;i++)console_write_char(data[i]);}
 #define PS2_DATA 0x60u
 #define PS2_STATUS 0x64u
+#define COM1_DATA 0x3F8u
+#define COM1_STATUS 0x3FDu
 static bool keyboard_shift,keyboard_caps,keyboard_extended;
 static const char keyboard_map[128]={
 [0x02]='1',[0x03]='2',[0x04]='3',[0x05]='4',[0x06]='5',[0x07]='6',[0x08]='7',[0x09]='8',[0x0A]='9',[0x0B]='0',
