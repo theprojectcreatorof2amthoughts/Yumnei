@@ -41,7 +41,6 @@ legacy-run:
 legacy-iso: $(ISO_IMAGE)
 legacy-disk-image:
 	$(MAKE) -f Makefile.x86_64-smoke disk
-
 $(GENERATED_CAPPS): $(PACKAGED_CAPPS) tools/embed_capps.sh
 	./tools/embed_capps.sh $@ $(PACKAGED_CAPPS)
 
@@ -97,13 +96,11 @@ run: $(OUT) $(HDD_IMAGE)
 	qemu-system-x86_64 -machine accel=tcg -kernel $(OUT) \
 		-drive file=$(HDD_IMAGE),format=raw,if=ide,index=0
 
-run-iso: $(ISO_IMAGE) $(HDD_IMAGE)
-	qemu-system-x86_64 -machine accel=tcg -boot d \
-		-cdrom $(ISO_IMAGE) -drive file=$(HDD_IMAGE),format=raw,if=ide,index=0
+run-iso:
+	$(MAKE) -f Makefile.x86_64-smoke run
 
-run-disk-image: $(BOOT_DISK_IMAGE)
-	qemu-system-x86_64 -machine accel=tcg -boot c \
-		-drive file=$(BOOT_DISK_IMAGE),format=raw,if=ide,index=0
+run-disk-image:
+	$(MAKE) -f Makefile.x86_64-smoke run-disk
 
 x86_64-smoke:
 	$(MAKE) -f Makefile.x86_64-smoke check
