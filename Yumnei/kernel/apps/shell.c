@@ -105,8 +105,6 @@ static void shell_execute(const char *argument, bool installed)
     console_write("\n");
 
     int status = capp_exec(path, 1, (const char *const[]){ path });
-    if (status != 0) {
-    }
     console_write("cmdchk: process exited with status ");
     char number[24];
     shell_format_u64(number, sizeof(number), "", (u32)status);
