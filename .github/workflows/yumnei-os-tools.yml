@@ -39,9 +39,11 @@ jobs:
       - name: Test package manager
         working-directory: Yumnei
         run: make test-ypt
-      - name: Test YPKG configuration builder
+      - name: Test YPKG build and host installation targets
         working-directory: Yumnei
-        run: make ypkg-test
+        run: |
+          make ypkg ypkg-test ypkg-install BINDIR=build/host-bin
+          test -x build/host-bin/ypkg
       - name: Test Wi-Fi profile store
         working-directory: Yumnei
         run: python3 -m unittest discover -s tests -p 'test_wifi_manager.py'
