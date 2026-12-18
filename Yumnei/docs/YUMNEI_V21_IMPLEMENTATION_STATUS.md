@@ -17,6 +17,16 @@ This document distinguishes facilities present in the current x86-64 boot path f
 
 The x86-64 kernel and parser tests build in CI. The QEMU smoke test boots the V2.1 image, injects shell input through the emulated PS/2 keyboard, reads the root filesystem, and runs the sample YEX program. The VGA text path is the primary display path; COM1 is not used for keyboard input or shell interaction.
 
+## Architecture builds
+
+| Target | Current status | Parity status |
+| --- | --- | --- |
+| `make x86_64` | Existing V2.1 x86-64 kernel, ext2 root, YEX runtime, and shell image | Reference implementation; remaining kernel limitations are listed above |
+| `make i686` | New 32-bit Multiboot2 protected-mode bootstrap ISO with VGA console, PS/2 polling keyboard, and a small bring-up shell | **Not yet feature-parity.** ext2, ATA storage, YEX, full V2.1 shell, process/security integration, and networking still need i686 implementations |
+| `make all` / `make v21` | Builds both architecture images | Does not mean both images have feature parity yet |
+
+The i686 image is an engineering bring-up target, not a claim that the full V2.1 feature set has shipped on 32-bit. Keep both architecture implementations aligned as each kernel subsystem is ported and tested.
+
 ## Host-side tools and partial subsystems
 
 | Component | Current status | Not yet provided by the running kernel |
@@ -30,7 +40,7 @@ The x86-64 kernel and parser tests build in CI. The QEMU smoke test boots the V2
 
 ## V2.1 boundaries
 
-- Yumnei V2.1's native kernel and application target is x86-64.
+- x86-64 is the current full V2.1 reference implementation. i686 has a separate bootable bring-up target; it is not feature-complete yet.
 - YEX is the native application format. The previous 32-bit CAPP source is not linked into V2.1 and has no build target.
 - The kernel does not hardcode YSEdit, LSF, GYY, or the package manager as built-in commands. They belong in native userland and should only be advertised once their executables run through the YEX ABI.
 - SetOS is a separate graphical operating system above Yumnei; it is not required for the kernel to boot.

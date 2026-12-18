@@ -1,75 +1,73 @@
-# Yumnei package format and package manager
+# Yumnei package format and YPT
 
-## Goals
+Yumnei packages use the `.ypkg` extension. The current reference format is
+**YPKG v1**, represented by a gzip-compressed tar archive. The package manager
+and archive format are independent of ELF, YEX, SetOS, and host package
+managers.
 
-Yumnei packages use the `.ypkg` extension. The format is independent of ELF,
-YEX, SetOS, and any host package manager. Package metadata is declarative;
-installation policy belongs to the Yumnei package manager, not to the archive.
+## Archive layout
 
-## YPKG v1 binary layout
+Each archive contains exactly one `YUMNEI-PACKAGE.json` manifest and one
+`payload/<relative-path>` regular file for every manifest file record.
+Directories, symbolic links, hard links, devices, duplicate archive entries,
+and unlisted payload files are rejected.
 
-All integer fields are little-endian. The fixed 52-byte header is:
-
-| Offset | Size | Field |
-|---:|---:|---|
-| 0 | 4 | ASCII magic `YPKG` |
-| 4 | 2 | format version (1) |
-| 6 | 2 | flags (must be zero in v1) |
-| 8 | 4 | UTF-8 JSON manifest length |
-| 12 | 8 | ZIP payload length |
-| 20 | 32 | SHA-256 of manifest bytes followed by payload bytes |
-
-The manifest follows the header, then the ZIP payload. V1 uses ZIP/Deflate
-only as a container for package files; the outer YPKG header, metadata,
-versioning, and integrity contract are Yumnei-specific. Packages are limited
-to a 1 MiB manifest and a 2 GiB payload by the reference host tool.
-
-## Manifest
-
-A source package directory contains `yumnei-package.json`:
+The manifest has this structure:
 
 ```json
 {
+  "format": "yumnei-ypkg",
+  "format_version": 1,
   "name": "hello",
   "version": "1.0.0",
   "architecture": "x86_64",
   "description": "Example Yumnei application",
-  "dependencies": []
+  "dependencies": [],
+  "files": [
+    {
+      "path": "exf/hello",
+      "sha256": "<64-character SHA-256 hex digest>",
+      "mode": 493
+    }
+  ]
 }
 ```
 
-The packer adds `format`, `format_version`, and a `files` array. Every file
-record contains its relative POSIX path, byte size, SHA-256, and permission
-bits. Absolute paths, parent traversal, drive prefixes, and backslashes are
-invalid. Symbolic links are not followed into the package.
+File paths are relative POSIX paths. Absolute paths, parent traversal,
+backslashes, drive prefixes, duplicate paths, and symlink destinations are
+invalid. Each payload's SHA-256 digest is checked before installation.
+Supported architecture labels are `i686`, `x86_64`, and `any`.
 
-## Package manager contract
+## YPT commands
 
-The intended in-system command is `ypkg`:
+The current host-side reference tool, `tools/ypt.py`, supports:
 
-- `ypkg install <name-or-file.ypkg>` resolves dependencies, verifies the
-  package, stages files, and commits installation metadata atomically.
-- `ypkg remove <name>` removes only files owned by that package and refuses
-  to remove files still owned by another installed package.
-- `ypkg list` lists installed packages and versions.
-- `ypkg search <term>` searches configured repository indexes.
-- `ypkg update` refreshes repository indexes.
-- `ypkg upgrade` plans and applies compatible package upgrades.
+- `ypt.py pack DIRECTORY -o FILE.ypkg`
+- `ypt.py verify FILE.ypkg`
+- `ypt.py info FILE.ypkg`
+- `ypt.py ins FILE.ypkg --root ROOTFS`
+- `ypt.py ins PACKAGE_NAME --root ROOTFS --refresh`
+- `ypt.py remove PACKAGE_NAME --root ROOTFS`
+- `ypt.py list --root ROOTFS`
+- `ypt.py update --root ROOTFS --arch ARCH`
+- `ypt.py search TERM --root ROOTFS --arch ARCH`
+- `ypt.py upgrade --root ROOTFS --arch ARCH`
 
-Repository indexes must be versioned and signed in a later phase. A SHA-256
-digest detects corruption but is not publisher authentication. The kernel
-must never execute package-provided install scripts as root. Installation is
-data extraction plus validated metadata, with rollback on failure.
+Repository indexes are fetched over HTTPS and verified with Ed25519 signatures
+against the configured trusted public key. Package downloads are checked
+against the signed index's size and SHA-256 metadata before archive validation.
+The package installer tracks file ownership, refuses to overwrite unowned
+files, rejects unsafe paths and symlinks, and attempts rollback if an install
+transaction fails.
 
-## Reference host tool
+## Native OS integration status
 
-`tools/ypkg.py` currently supports:
+The host-side tool is not the native in-system YPT executable. The current
+kernel root filesystem path is read-only, YEX v1 has no file-write or network
+syscalls, and Raex is not yet attached to a process table or package-install
+syscall. Native YPT requires a writable VFS, process credentials, protected
+file operations, networking, and an architecture-neutral userland ABI.
 
-- `pack DIRECTORY -o FILE.ypkg`
-- `inspect FILE.ypkg`
-- `verify FILE.ypkg`
-- `extract FILE.ypkg -C DIRECTORY`
-
-This is a build/validation tool, not yet the in-kernel package manager. Native
-installation becomes available after the x86-64 VFS, user process model,
-permissions, and YEX loader are implemented.
+Package archives contain data only. Yumnei must not execute package-provided
+install scripts as root. The eventual native installer should validate,
+stage, commit, and roll back file operations through the VFS and Raex.

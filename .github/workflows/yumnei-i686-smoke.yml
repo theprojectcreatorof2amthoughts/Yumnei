@@ -1,0 +1,87 @@
+name: Yumnei i686 bootstrap
+
+on:
+  push:
+    paths:
+      - "Yumnei/arch/i686/**"
+      - "Yumnei/kernel/drivers/**"
+      - "Yumnei/Makefile"
+      - "Yumnei/Makefile.i686"
+      - "Yumnei/linker32.ld"
+      - "iso/boot/limine/**"
+      - ".github/workflows/yumnei-i686-smoke.yml"
+  pull_request:
+    paths:
+      - "Yumnei/arch/i686/**"
+      - "Yumnei/kernel/drivers/**"
+      - "Yumnei/Makefile"
+      - "Yumnei/Makefile.i686"
+      - "Yumnei/linker32.ld"
+      - "iso/boot/limine/**"
+      - ".github/workflows/yumnei-i686-smoke.yml"
+
+jobs:
+  i686-bootstrap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install i686 boot tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld grub-common xorriso qemu-system-x86
+      - name: Build and validate 32-bit Multiboot2 kernel
+        working-directory: Yumnei
+        run: make -f Makefile.i686 check
+      - name: Build BIOS ISO
+        working-directory: Yumnei
+        run: make -f Makefile.i686 install-image
+      - name: Boot i686 and exercise VGA/PS2 shell
+        working-directory: Yumnei
+        shell: bash
+        run: |
+          rm -f qemu-i686-monitor.sock qemu-i686.log
+          qemu-system-i386 -machine pc -m 256M -cdrom yumnei-i686.iso -boot d -serial file:qemu-i686.log -monitor unix:qemu-i686-monitor.sock,server,nowait -display none &
+          qemu_pid=$!
+          cleanup() { kill "$qemu_pid" 2>/dev/null || true; wait "$qemu_pid" 2>/dev/null || true; }
+          trap cleanup EXIT
+          python3 - <<'PY'
+          import os, socket, time
+          deadline = time.time() + 15
+          while not os.path.exists('qemu-i686-monitor.sock') and time.time() < deadline:
+              time.sleep(0.1)
+          if not os.path.exists('qemu-i686-monitor.sock'):
+              raise SystemExit('QEMU monitor socket did not appear')
+          monitor = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          monitor.connect('qemu-i686-monitor.sock')
+          time.sleep(0.2)
+          try: monitor.recv(4096)
+          except OSError: pass
+          keys = {' ': 'spc', '.': 'dot', '-': 'minus', '/': 'slash'}
+          def type_line(line):
+              for ch in line:
+                  key = keys.get(ch, ch.lower())
+                  monitor.sendall(('sendkey ' + key + chr(10)).encode())
+                  time.sleep(0.12)
+              monitor.sendall(('sendkey ret' + chr(10)).encode())
+              time.sleep(0.35)
+          time.sleep(3)
+          for command in ['uname', 'whoami', 'echo V2.1', 'help']:
+              type_line(command)
+          time.sleep(1)
+          monitor.close()
+          PY
+          sleep 1
+          cat qemu-i686.log
+          grep -q 'Yumnei V2.1' qemu-i686.log
+          grep -q 'i686 protected-mode kernel started' qemu-i686.log
+          grep -q 'VGA console and PS/2 keyboard ready' qemu-i686.log
+          grep -q 'Yumnei 2.1 i686' qemu-i686.log
+          grep -q 'root' qemu-i686.log
+          grep -q 'V2.1' qemu-i686.log
+      - name: Upload i686 QEMU log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yumnei-i686-qemu-log
+          path: Yumnei/qemu-i686.log
+          if-no-files-found: ignore

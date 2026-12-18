@@ -99,5 +99,34 @@ class YumneiPackageManagerTests(unittest.TestCase):
             self.assertFalse((outside / "escape").exists())
 
 
+    def test_rejects_unsupported_architecture(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            temp = Path(temporary)
+            package_dir = temp / "bad-arch"
+            (package_dir / "exf").mkdir(parents=True)
+            (package_dir / "exf/tool").write_text("tool")
+            (package_dir / "package.json").write_text(json.dumps({
+                "name": "bad-arch", "version": "1", "architecture": "arm64",
+                "files": ["exf/tool"],
+            }))
+            result = self.run_tool(YPT, "pack", package_dir, "-o",
+                                   temp / "bad.ypkg", ok=False)
+            self.assertIn("unsupported package architecture", result.stderr)
+
+    def test_rejects_duplicate_package_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            temp = Path(temporary)
+            package_dir = temp / "duplicate"
+            (package_dir / "exf").mkdir(parents=True)
+            (package_dir / "exf/tool").write_text("tool")
+            (package_dir / "package.json").write_text(json.dumps({
+                "name": "duplicate", "version": "1",
+                "files": ["exf/tool", "exf/tool"],
+            }))
+            result = self.run_tool(YPT, "pack", package_dir, "-o",
+                                   temp / "duplicate.ypkg", ok=False)
+            self.assertIn("duplicate package path", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

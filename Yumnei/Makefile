@@ -3,10 +3,18 @@ BUILD_DIR = build
 ROOTFS_DIR ?= build/rootfs
 YPKG_EXAMPLE = build/packages/hello-1.0.0.ypkg
 
-.PHONY: all v21 install-image disk-image run run-iso run-disk-image x86_64-smoke x86_64-run clean rootfs package-example test-ypt
+.PHONY: all v21 i686 x86_64 install-image disk-image run run-iso run-disk-image run-i686 x86_64-smoke x86_64-run clean rootfs package-example test-ypt test-edfl test-raex test
 
 all: v21
-v21: install-image
+v21: i686 x86_64
+
+i686:
+	$(MAKE) -f Makefile.i686 install-image
+
+x86_64: install-image
+
+run-i686:
+	$(MAKE) -f Makefile.i686 run
 
 install-image:
 	$(MAKE) -f Makefile.x86_64-smoke install-image
@@ -40,5 +48,13 @@ $(YPKG_EXAMPLE): packages/examples/hello/package.json packages/examples/hello/ex
 test-ypt:
 	python3 -m unittest discover -s tests -p 'test_ypt.py'
 
+test-edfl:
+	$(MAKE) -C kernel/user/edfl test
+
+test-raex:
+	$(MAKE) -C kernel/security test
+
+test: test-ypt test-edfl test-raex
+
 clean:
-	rm -rf $(BUILD_DIR) build-x86_64 krnl.elf yumnei.iso yumnei-hdd.img
+	rm -rf $(BUILD_DIR) build-x86_64 build-i686 krnl.elf yumnei.iso yumnei-i686.iso yumnei-hdd.img
