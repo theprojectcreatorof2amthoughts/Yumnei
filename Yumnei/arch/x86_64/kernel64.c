@@ -64,8 +64,21 @@ if(!keyboard_wait_input_empty())return;outb(PS2_STATUS,0x60u);
 if(!keyboard_wait_input_empty())return;outb(PS2_DATA,config);
 if(!keyboard_wait_input_empty())return;outb(PS2_STATUS,0xAEu);(void)keyboard_wait_input_empty();
 }
-static char keyboard_read_char(void){
-for(;;){uint8_t status=inb(PS2_STATUS);if((status&1u)&&!(status&0x20u)){int c=keyboard_translate(inb(PS2_DATA));if(c>=0)return(char)c;}else __asm__ volatile("pause");}
+static char keyboard_read_char(void)
+{
+    for (;;) {
+        uint8_t status = inb(PS2_STATUS);
+        if (status & 0x01u) {
+            uint8_t code = inb(PS2_DATA);
+            if ((status & 0x20u) == 0) {
+                int c = keyboard_translate(code);
+                if (c >= 0) return (char)c;
+            }
+        }
+        if (inb(COM1_STATUS) & 0x01u)
+            return (char)inb(COM1_DATA);
+        __asm__ volatile("pause");
+    }
 }
 static uint32_t read_le32(const uint8_t *p){
     return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);
