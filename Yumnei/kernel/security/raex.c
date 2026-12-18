@@ -23,15 +23,18 @@ int yn_raex_init_root(struct yn_raex_subject *subject)
 int yn_raex_derive(const struct yn_raex_subject *parent,
                    struct yn_raex_subject *child,
                    uint32_t uid, uint32_t gid,
-                   uint64_t requested_capabilities)
+                   uint64_t effective_capabilities,
+                   uint64_t permitted_capabilities)
 {
-    if (!parent || !child || !valid_capabilities(requested_capabilities))
+    if (!parent || !child ||
+        !valid_capabilities(effective_capabilities) ||
+        !valid_capabilities(permitted_capabilities))
         return -1;
-    if ((requested_capabilities & parent->credentials.effective_capabilities)
-        != requested_capabilities)
-        return -1;
-    if ((requested_capabilities & parent->permitted_capabilities)
-        != requested_capabilities)
+    if ((effective_capabilities & permitted_capabilities) != effective_capabilities ||
+        (permitted_capabilities & parent->credentials.effective_capabilities)
+        != permitted_capabilities ||
+        (permitted_capabilities & parent->permitted_capabilities)
+        != permitted_capabilities)
         return -1;
     if (uid == 0 && parent->credentials.effective_uid != 0)
         return -1;
@@ -41,8 +44,8 @@ int yn_raex_derive(const struct yn_raex_subject *parent,
     child->credentials.effective_uid = uid;
     child->credentials.real_gid = gid;
     child->credentials.effective_gid = gid;
-    child->credentials.effective_capabilities = requested_capabilities;
-    child->permitted_capabilities = requested_capabilities;
+    child->credentials.effective_capabilities = effective_capabilities;
+    child->permitted_capabilities = permitted_capabilities;
     return 0;
 }
 
