@@ -31,6 +31,6 @@ The x86-64 kernel and parser tests build in CI. The QEMU smoke test boots the V2
 ## V2.1 boundaries
 
 - Yumnei V2.1's native kernel and application target is x86-64.
-- YEX is the native application format. The older 32-bit CAPP source/build is isolated behind explicit legacy targets and is not part of the default V2.1 build.
+- YEX is the native application format. The previous 32-bit CAPP source is not linked into V2.1 and has no build target.
 - The kernel does not hardcode YSEdit, LSF, GYY, or the package manager as built-in commands. They belong in native userland and should only be advertised once their executables run through the YEX ABI.
 - SetOS is a separate graphical operating system above Yumnei; it is not required for the kernel to boot.
