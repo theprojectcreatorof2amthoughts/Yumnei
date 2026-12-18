@@ -7,8 +7,8 @@ all: test
 test: edfl-test
 	./edfl-test
 
-edfl-test: edfl.c tests/test_edfl.c edfl.h
-	$(CC) $(CFLAGS) -I. edfl.c tests/test_edfl.c -o $@
+edfl-test: edfl.c app.c tests/test_edfl.c edfl.h app.h
+	$(CC) $(CFLAGS) -I. edfl.c app.c tests/test_edfl.c -o $@
 
 clean:
 	rm -f edfl-test
