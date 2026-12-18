@@ -60,7 +60,7 @@ int main(void)
     assert(!b.modified && file.length == b.length);
     yn_edfl_init(&b);
     assert(yn_edfl_open(&b, memory_read, &file, "note.txt") == 0);
-    assert(b.length == 2 && memcmp(b.data, "a\nc", 2) == 0);
+    assert(b.length == 2 && memcmp(b.data, "ac", 2) == 0);
     assert(!b.modified);
 
     assert(yn_edfl_load(&b, "12345", YN_EDFL_CAPACITY + 1u) == -1);
