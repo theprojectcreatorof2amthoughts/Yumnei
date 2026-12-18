@@ -63,6 +63,13 @@ static void shell_list(const char *path)
     vfs_list_dir(path && *path ? path : vfs_cwd(), list_entry);
 }
 
+static void append_text(char *dst, u32 capacity, const char *text)
+{
+    u32 length = shell_strlen(dst);
+    if (length >= capacity) return;
+    shell_copy(dst + length, capacity - length, text);
+}
+
 static void shell_execute(const char *argument, bool installed)
 {
     char filename[112];
@@ -84,12 +91,12 @@ static void shell_execute(const char *argument, bool installed)
             return;
         }
         shell_copy(filename, sizeof(filename), name);
-        shell_concat(filename, sizeof(filename), ".capp");
+        append_text(filename, sizeof(filename), ".capp");
     }
 
     if (installed) {
         shell_copy(path, sizeof(path), "HDD:/APPS/");
-        shell_concat(path, sizeof(path), filename);
+        append_text(path, sizeof(path), filename);
         console_write(path);
     } else {
         shell_copy(path, sizeof(path), filename);
@@ -107,7 +114,7 @@ static void shell_execute(const char *argument, bool installed)
     }
 }
 
-static void shell_copy(const char *source, const char *destination)
+static void shell_install_copy(const char *source, const char *destination)
 {
     if (!shell_streq_ci(destination, "/exf")) {
         console_write("cfl: destination must be /exf\n");
@@ -189,7 +196,7 @@ static void execute_line(const capp_context_t *ctx, int argc, const char **argv)
     } else if (shell_streq_ci(argv[0], "pwd")) sh_writeln(ctx, vfs_cwd());
     else if (shell_streq_ci(argv[0], "cfl")) {
         if (argc != 3) sh_writeln(ctx, "Usage: cfl <file> /exf");
-        else shell_copy(argv[1], argv[2]);
+        else shell_install_copy(argv[1], argv[2]);
     } else if (shell_streq_ci(argv[0], "cmdchk")) {
         if (argc != 2) sh_writeln(ctx, "Usage: cmdchk <name>");
         else shell_execute(argv[1], true);
