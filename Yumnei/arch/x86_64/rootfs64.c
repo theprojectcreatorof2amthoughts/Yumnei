@@ -7,17 +7,11 @@
 
 #define SECTOR_SIZE 512u
 #define ROOTFS_MAX_FILE (1024u * 1024u + 80u)
-#define OVERLAY_FILES 4u
-#define OVERLAY_NAME 64u
-#define OVERLAY_TOTAL (OVERLAY_FILES * ROOTFS_MAX_FILE)
 
-struct overlay_entry { char name[OVERLAY_NAME]; uint32_t size; uint32_t offset; uint8_t used; };
 static struct yn_ext2 rootfs;
 static uint32_t partition_lba,partition_sectors;
 static int mounted;
 static char cwd[YN_EXT2_PATH_MAX]="/home/root";
-static struct overlay_entry overlay[OVERLAY_FILES];
-static uint8_t overlay_data[OVERLAY_TOTAL];
 
 static int disk_read_block(void *context,uint32_t block,void *buffer,size_t length){
     (void)context;
@@ -25,11 +19,6 @@ static int disk_read_block(void *context,uint32_t block,void *buffer,size_t leng
     uint64_t lba=(uint64_t)partition_lba+(uint64_t)block*2u;
     if(lba+2u>partition_lba+partition_sectors)return -1;
     return yn_ata64_read((uint32_t)lba,2u,buffer);
-}
-static int valid_name(const char *name){
-    if(!name||!*name||strlen(name)>=OVERLAY_NAME)return 0;
-    for(const char *p=name;*p;p++)if(*p=='/'||*p=='\\'||(unsigned char)*p<32)return 0;
-    return 1;
 }
 static int normalize(const char *input,char *out,size_t cap){
     if(!input||!out||!cap)return -1;
@@ -47,10 +36,8 @@ static int normalize(const char *input,char *out,size_t cap){
     out[used]=0;return 0;
 }
 static const char *basename_of(const char *path){const char *n=path;for(const char *p=path;*p;p++)if(*p=='/')n=p+1;return n;}
-static int overlay_find(const char *name){for(unsigned i=0;i<OVERLAY_FILES;i++)if(overlay[i].used&&!strcmp(overlay[i].name,name))return (int)i;return -1;}
-
 int yn_rootfs_init(void){
-    mounted=0;memset(overlay,0,sizeof(overlay));
+    mounted=0;
     if(yn_ata64_init()!=0)return -1;
     uint8_t mbr[SECTOR_SIZE];if(yn_ata64_read(0,1,mbr)!=0||mbr[510]!=0x55||mbr[511]!=0xaa)return -1;
     int found=0;
@@ -65,22 +52,9 @@ int yn_rootfs_init(void){
 int yn_rootfs_read(const char *path,void *buffer,size_t capacity,size_t *size_out){
     if(size_out)*size_out=0;if(!mounted||!buffer)return -1;
     char full[YN_EXT2_PATH_MAX];if(normalize(path,full,sizeof(full))!=0)return -1;
-    if(!strncmp(full,"/exf/",5)){int i=overlay_find(full+5);if(i>=0){if(overlay[i].size>capacity)return -1;memcpy(buffer,overlay_data+overlay[i].offset,overlay[i].size);if(size_out)*size_out=overlay[i].size;return 0;}}
     struct yn_ext2_inode inode;if(yn_ext2_lookup(&rootfs,full,&inode,NULL)!=0||inode.size>capacity)return -1;
     if(yn_ext2_read_file(&rootfs,&inode,0,buffer,inode.size)!=0)return -1;
     if(size_out)*size_out=inode.size;return 0;
-}
-int yn_rootfs_copy_to_exf(const char *source,const char *destination_directory){
-    if(!mounted||!source||!destination_directory||strcmp(destination_directory,"/exf")!=0)return -1;
-    char full[YN_EXT2_PATH_MAX];if(normalize(source,full,sizeof(full))!=0)return -1;
-    const char *name=basename_of(full);if(!valid_name(name))return -1;
-    struct yn_ext2_inode inode;if(yn_ext2_lookup(&rootfs,full,&inode,NULL)!=0||inode.size==0||inode.size>ROOTFS_MAX_FILE)return -1;
-    int slot=overlay_find(name);if(slot<0){for(unsigned i=0;i<OVERLAY_FILES;i++)if(!overlay[i].used){slot=(int)i;break;}}
-    if(slot<0)return -1;
-    uint32_t offset=(uint32_t)slot*ROOTFS_MAX_FILE;
-    if(yn_ext2_read_file(&rootfs,&inode,0,overlay_data+offset,inode.size)!=0)return -1;
-    memset(&overlay[slot],0,sizeof(overlay[slot]));strncpy(overlay[slot].name,name,OVERLAY_NAME-1);
-    overlay[slot].size=inode.size;overlay[slot].offset=offset;overlay[slot].used=1;return 0;
 }
 struct list_ctx {yn_rootfs_visit_fn visit;void *context;};
 static int ext2_visit(void *opaque,const struct yn_ext2_dirent *entry){
@@ -92,7 +66,6 @@ int yn_rootfs_list(const char *path,yn_rootfs_visit_fn visit,void *context){
     if(!mounted||!visit)return -1;char full[YN_EXT2_PATH_MAX];if(normalize(path,full,sizeof(full))!=0)return -1;
     struct yn_ext2_inode inode;if(yn_ext2_lookup(&rootfs,full,&inode,NULL)!=0)return -1;
     struct list_ctx ctx={visit,context};int rc=yn_ext2_list_dir(&rootfs,&inode,ext2_visit,&ctx);if(rc<0)return -1;
-    if(!strcmp(full,"/exf"))for(unsigned i=0;i<OVERLAY_FILES;i++)if(overlay[i].used)if(visit(context,overlay[i].name,overlay[i].size)!=0)break;
     return 0;
 }
 const char *yn_rootfs_cwd(void){return cwd;}
