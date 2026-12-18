@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdbool.h>
 #include "../../kernel/drivers/console.h"
+#include "../../kernel/drivers/keyboard.h"
 #include "rootfs64.h"
 #include "user_exec64.h"
 #include "../../kernel/user/yex.h"
@@ -21,89 +22,8 @@ struct mb2_tag { uint32_t type; uint32_t size; };
 struct mb2_mmap_tag { uint32_t type,size,entry_size,entry_version; };
 struct mb2_mmap_entry { uint64_t base,length; uint32_t type,reserved; } __attribute__((packed));
 
-static inline void outb(uint16_t port,uint8_t value){__asm__ volatile("outb %0,%1"::"a"(value),"Nd"(port));}
-static inline uint8_t inb(uint16_t port){uint8_t value;__asm__ volatile("inb %1,%0":"=a"(value):"Nd"(port));return value;}
-
 void yn_console_write(const char *data,size_t length){if(!data)return;for(size_t i=0;i<length;i++)console_write_char(data[i]);}
-#define PS2_DATA 0x60u
-#define PS2_STATUS 0x64u
-#define COM1_DATA 0x3F8u
-#define COM1_STATUS 0x3FDu
-static bool keyboard_shift,keyboard_caps,keyboard_extended;
-static const char keyboard_map[128] = {
-    [0x02]='1',[0x03]='2',[0x04]='3',[0x05]='4',[0x06]='5',
-    [0x07]='6',[0x08]='7',[0x09]='8',[0x0A]='9',[0x0B]='0',
-    [0x0C]='-',[0x0D]='=',[0x0E]='\b',[0x0F]='\t',
-    [0x10]='q',[0x11]='w',[0x12]='e',[0x13]='r',[0x14]='t',
-    [0x15]='y',[0x16]='u',[0x17]='i',[0x18]='o',[0x19]='p',
-    [0x1A]='[',[0x1B]=']',[0x1C]='\n',
-    [0x1E]='a',[0x1F]='s',[0x20]='d',[0x21]='f',[0x22]='g',
-    [0x23]='h',[0x24]='j',[0x25]='k',[0x26]='l',[0x27]=';',
-    [0x28]='\'',[0x29]=0x60,[0x2B]='\\',
-    [0x2C]='z',[0x2D]='x',[0x2E]='c',[0x2F]='v',[0x30]='b',
-    [0x31]='n',[0x32]='m',[0x33]=',',[0x34]='.',[0x35]='/',
-    [0x39]=' '
-};
-static const char keyboard_shift_map[128] = {
-    [0x02]='!',[0x03]='@',[0x04]='#',[0x05]='$',[0x06]='%',
-    [0x07]='^',[0x08]='&',[0x09]='*',[0x0A]='(',[0x0B]=')',
-    [0x0C]='_',[0x0D]='+',[0x1A]='{',[0x1B]='}',[0x27]=':',
-    [0x28]='"',[0x29]='~',[0x2B]='|',[0x33]='<',[0x34]='>',
-    [0x35]='?'
-};
-static int keyboard_translate(uint8_t code)
-{
-    if (code == 0xE0u || code == 0xE1u) {
-        keyboard_extended = true;
-        return -1;
-    }
-    if (keyboard_extended) {
-        keyboard_extended = false;
-        return -1;
-    }
-    if (code == 0x2Au || code == 0x36u) { keyboard_shift = true; return -1; }
-    if (code == 0xAAu || code == 0xB6u) { keyboard_shift = false; return -1; }
-    if (code == 0x3Au) { keyboard_caps = !keyboard_caps; return -1; }
-    if (code & 0x80u) return -1;
-
-    char c = keyboard_map[code];
-    if (c >= 'a' && c <= 'z') {
-        if (keyboard_shift != keyboard_caps)
-            c = (char)(c - ('a' - 'A'));
-    } else if (keyboard_shift && keyboard_shift_map[code]) {
-        c = keyboard_shift_map[code];
-    }
-    return c ? (unsigned char)c : -1;
-}
-static bool keyboard_wait_input_empty(void){for(uint32_t i=0;i<100000u;i++){if((inb(PS2_STATUS)&2u)==0)return true;__asm__ volatile("pause");}return false;}
-static void keyboard_init(void){
-keyboard_shift=false;keyboard_caps=false;keyboard_extended=false;
-for(uint32_t i=0;i<32u&&(inb(PS2_STATUS)&1u);i++)(void)inb(PS2_DATA);
-if(!keyboard_wait_input_empty())return;
-outb(PS2_STATUS,0x20u);uint32_t timeout=100000u;
-while(timeout--&&!(inb(PS2_STATUS)&1u))__asm__ volatile("pause");
-if(!(inb(PS2_STATUS)&1u))return;
-uint8_t config=inb(PS2_DATA);config=(uint8_t)(config& (uint8_t)~0x11u);
-if(!keyboard_wait_input_empty())return;outb(PS2_STATUS,0x60u);
-if(!keyboard_wait_input_empty())return;outb(PS2_DATA,config);
-if(!keyboard_wait_input_empty())return;outb(PS2_STATUS,0xAEu);(void)keyboard_wait_input_empty();
-}
-static char keyboard_read_char(void)
-{
-    for (;;) {
-        uint8_t status = inb(PS2_STATUS);
-        if (status & 0x01u) {
-            uint8_t code = inb(PS2_DATA);
-            if ((status & 0x20u) == 0) {
-                int c = keyboard_translate(code);
-                if (c >= 0) return (char)c;
-            }
-        }
-        if (inb(COM1_STATUS) & 0x01u)
-            return (char)inb(COM1_DATA);
-        __asm__ volatile("pause");
-    }
-}
+static char keyboard_read_char(void) { return keyboard_getchar(); }
 static int string_equal_ci(const char *a,const char *b)
 {
     while (*a && *b) {
@@ -206,16 +126,54 @@ static int tokenize(char *line,char **argv){
     while(*p&&argc<(int)SHELL_ARGS){while(*p==' '||*p=='\t')*p++=0;if(!*p)break;argv[argc++]=p;while(*p&&*p!=' '&&*p!='\t')p++;if(*p)*p++=0;}
     return argc;
 }
+static void shell_execute(const char *argument)
+{
+    if (!argument || strncmp(argument, "./", 2) != 0) {
+        console_write("exec: only local ./program execution is supported.\n");
+        return;
+    }
+    argument += 2;
+    if (!safe_executable_name(argument)) {
+        console_write("exec: use a simple program name.\n");
+        return;
+    }
+    char filename[112];
+    size_t length = strlen(argument);
+    if (has_suffix(argument, ".yex")) {
+        if (length >= sizeof(filename)) { console_write("exec: name too long.\n"); return; }
+        memcpy(filename, argument, length + 1u);
+    } else {
+        if (length + 5u > sizeof(filename)) { console_write("exec: name too long.\n"); return; }
+        memcpy(filename, argument, length);
+        memcpy(filename + length, ".yex", 5u);
+    }
+    size_t size = 0;
+    if (yn_rootfs_read(filename, yex_file, sizeof(yex_file), &size) != 0) {
+        console_write("exec: executable not found: ");
+        console_write(filename);
+        console_write("\n");
+        return;
+    }
+    struct yn_yex_image image;
+    if (yn_yex_validate(yex_file, size, &image) != 0) {
+        console_write("exec: invalid or unsupported YEX v1 executable\n");
+        return;
+    }
+    console_write(filename);
+    console_write("\n");
+    int status = yn_yex_execute(yex_file, size);
+    console_write("exec: process exited with status ");
+    console_u32((uint32_t)status);
+    console_write("\n");
+}
+
 static void shell_help(void){
     console_write("Commands:\n");
     console_write("  ls [path]             list a directory\n");
     console_write("  cd <path>             change directory\n");
     console_write("  pwd                   print current directory\n");
-    console_write("  cfl <file> /exf       copy a file into /exf (RAM overlay)\n");
-    console_write("  cmdchk <name>         execute /exf/<name>.yex\n");
     console_write("  cat <file>            print a text file\n");
-    console_write("  lsf <file>            print a file with line numbers\n");
-    console_write("  ./<program>           execute an installed YEX program\n");
+    console_write("  ./<program>           execute a local YEX program\n");
     console_write("  whoami, uname         show session and system identity\n");
     console_write("  echo                  print text\n");
     console_write("  clear                 clear the screen\n");
@@ -225,96 +183,77 @@ static void shell_help(void){
 static void shell_list(const char *path){
     if(yn_rootfs_list(path,list_entry,NULL)!=0)console_write("ls: cannot read directory\n");
 }
-static void shell_copy(const char *source,const char *destination){
-    if(strcmp(destination,"/exf")!=0){console_write("cfl: destination must be /exf\n");return;}
-    if(yn_rootfs_copy_to_exf(source,destination)!=0)console_write("cfl: copy failed (source missing, too large, or /exf overlay full)\n");
-    else {console_write("cfl: copied ");console_write(source);console_write(" -> /exf\n");}
-}
-static void shell_execute(const char *argument){
-    int local=!strncmp(argument,"./",2);
-    if(local)argument+=2;
-    if(!safe_executable_name(argument)){console_write("execute: use a simple program name\n");return;}
-    char filename[112],path[128];
-    size_t length=strlen(argument);
-    if(has_suffix(argument,".yex"))strcpy(filename,argument);
-    else {if(length+5>=sizeof(filename)){console_write("execute: name too long\n");return;}strcpy(filename,argument);strcat(filename,".yex");}
-    if(local)strcpy(path,filename);
-    else {strcpy(path,"/exf/");strcat(path,filename);}
-    size_t size=0;
-    if(yn_rootfs_read(path,yex_file,sizeof(yex_file),&size)!=0){console_write("cmdchk: executable not found: ");console_write(path);console_write("\n");return;}
-    struct yn_yex_image image;
-    if(yn_yex_validate(yex_file,size,&image)!=0){console_write("cmdchk: invalid or unsupported YEX v1 executable\n");return;}
-    console_write(path);console_write("\n");
-    int status=yn_yex_execute(yex_file,size);
-    console_write("cmdchk: process exited with status ");console_u32((uint32_t)status);console_write("\n");
-}
-static const char *shell_resolve_home(const char *input,char *output,size_t capacity){
-    static const char home[]="/home/root";
-    if(strcmp(input,"-|")==0){
-        if(capacity<sizeof(home))return NULL;
-        memcpy(output,home,sizeof(home));return output;
-    }
-    if(strncmp(input,"-|/",3)==0){
-        size_t a=sizeof(home)-1u,b=strlen(input+3);
-        if(a+b+2u>capacity)return NULL;
-        memcpy(output,home,a);output[a]='/';memcpy(output+a+1u,input+3,b+1u);
-        return output;
-    }
-    return input;
-}
 static void shell_cat(const char *path){
     size_t size=0;if(yn_rootfs_read(path,yex_file,sizeof(yex_file),&size)!=0){console_write("cat: file not found or too large\n");return;}
     yn_console_write((const char *)yex_file,size);if(!size||yex_file[size-1]!='\n')console_write("\n");
-}
-static void shell_list_file(const char *path){
-    size_t size=0;
-    if(yn_rootfs_read(path,yex_file,sizeof(yex_file),&size)!=0){
-        console_write("lsf: file not found or too large\n");return;
-    }
-    uint32_t line_number=1;
-    size_t start=0;
-    for(size_t i=0;i<=size;i++){
-        if(i==size||yex_file[i]=='\n'){
-            console_u32(line_number++);console_write("  ");
-            if(i>start)yn_console_write((const char *)yex_file+start,i-start);
-            console_write("\n");start=i+1;
-        }
-    }
 }
 static void shell_echo(char **argv,int argc){
     for(int i=1;i<argc;i++){if(i>1)console_write_char(' ');console_write(argv[i]);}
     console_write("\n");
 }
-static void shell_loop(void){
-    char line[SHELL_LINE_MAX];char *argv[SHELL_ARGS];char expanded_path[SHELL_LINE_MAX];
+static void shell_loop(void)
+{
+    char line[SHELL_LINE_MAX];
+    char *argv[SHELL_ARGS];
+
     console_write("\nYumnei V2.1\nDistributed by YNU Systems\n");
     console_write("Native x86-64 shell. Type help.\n");
-    for(;;){
-        console_write("root$user: ");size_t pos=0;
-        for(;;){char ch=keyboard_read_char();
-            if(ch=='\r'||ch=='\n'){console_write("\n");line[pos]=0;break;}
-            if(ch=='\b'||(uint8_t)ch==0x7f){if(pos){pos--;console_write("\b \b");}continue;}
-            if((uint8_t)ch>=32u&&pos<SHELL_LINE_MAX-1u){line[pos++]=ch;console_write_char(ch);}
+
+    for (;;) {
+        console_write("root$user: ");
+        size_t pos = 0;
+        for (;;) {
+            char ch = keyboard_read_char();
+            if (ch == 13 || ch == 10) {
+                console_write_char(10);
+                line[pos] = 0;
+                break;
+            }
+            if (ch == 8 || (uint8_t)ch == 0x7Fu) {
+                if (pos) { --pos; console_write("\b \b"); }
+                continue;
+            }
+            if ((uint8_t)ch >= 32u && pos < SHELL_LINE_MAX - 1u) {
+                line[pos++] = ch;
+                console_write_char(ch);
+            }
         }
-        int argc=tokenize(line,argv);if(!argc)continue;
-        if(!string_equal_ci(argv[0],"help"))shell_help();
-        else if(!strcmp(argv[0],"ls")){const char *p=argc>1?shell_resolve_home(argv[1],expanded_path,sizeof(expanded_path)):yn_rootfs_cwd();if(p)shell_list(p);else console_write("ls: path too long\n");}
-        else if(!strcmp(argv[0],"lsf")){const char *p=argc==2?shell_resolve_home(argv[1],expanded_path,sizeof(expanded_path)):NULL;if(!p)console_write("Usage: lsf <file>\n");else shell_list_file(p);}
-        else if(!strcmp(argv[0],"whoami"))console_write("root\n");
-        else if(!strcmp(argv[0],"uname"))console_write("Yumnei 2.1 x86_64\n");
-        else if(!strcmp(argv[0],"echo"))shell_echo(argv,argc);
-        else if(!strncmp(argv[0],"./",2))shell_execute(argv[0]);
-        else if(!strcmp(argv[0],"pwd")){console_write(yn_rootfs_cwd());console_write("\n");}
-        else if(!strcmp(argv[0],"cd")){const char *p=argc==2?shell_resolve_home(argv[1],expanded_path,sizeof(expanded_path)):NULL;if(!p||yn_rootfs_chdir(p)!=0)console_write("cd: directory not found\n");}
-        else if(!strcmp(argv[0],"cfl")){if(argc!=3)console_write("Usage: cfl <file> /exf\n");else shell_copy(argv[1],argv[2]);}
-        else if(!strcmp(argv[0],"cmdchk")){if(argc!=2)console_write("Usage: cmdchk <name>\n");else shell_execute(argv[1]);}
-        else if(!strcmp(argv[0],"cat")){const char *p=argc==2?shell_resolve_home(argv[1],expanded_path,sizeof(expanded_path)):NULL;if(!p)console_write("Usage: cat <file>\n");else shell_cat(p);}
-        else if(!strcmp(argv[0],"clear"))console_clear();
-        else if(!strcmp(argv[0],"exit"))console_write("The system shell cannot be exited.\n");
-        else {console_write("Unknown command: ");console_write(argv[0]);console_write("\n");}
+        int argc = tokenize(line, argv);
+        if (!argc) continue;
+        if (!string_equal_ci(argv[0], "help")) {
+            shell_help();
+        } else if (!string_equal_ci(argv[0], "ls")) {
+            if (argc > 2) console_write("Usage: ls [path]\n");
+            else shell_list(argc == 2 ? argv[1] : yn_rootfs_cwd());
+        } else if (!string_equal_ci(argv[0], "pwd")) {
+            if (argc != 1) console_write("Usage: pwd\n");
+            else { console_write(yn_rootfs_cwd()); console_write("\n"); }
+        } else if (!string_equal_ci(argv[0], "cd")) {
+            if (argc != 2 || yn_rootfs_chdir(argv[1]) != 0)
+                console_write("cd: directory not found\n");
+        } else if (!string_equal_ci(argv[0], "cat")) {
+            if (argc != 2) console_write("Usage: cat <file>\n");
+            else shell_cat(argv[1]);
+        } else if (!string_equal_ci(argv[0], "whoami")) {
+            console_write("root\n");
+        } else if (!string_equal_ci(argv[0], "uname")) {
+            console_write("Yumnei 2.1 x86_64\n");
+        } else if (!string_equal_ci(argv[0], "echo")) {
+            shell_echo(argv, argc);
+        } else if (!string_equal_ci(argv[0], "clear")) {
+            console_clear();
+        } else if (!string_equal_ci(argv[0], "exit")) {
+            console_write("The system shell cannot be exited.\n");
+        } else if (!strncmp(argv[0], "./", 2)) {
+            if (argc != 1) console_write("Usage: ./<program>\n");
+            else shell_execute(argv[0]);
+        } else {
+            console_write("Unknown command: ");
+            console_write(argv[0]);
+            console_write("\n");
+        }
     }
 }
-
 void kernel64_main(uint32_t multiboot_magic,uint32_t multiboot_info){
     console_init();keyboard_init();console_write("\nYumnei V2.1\nDistributed by YNU Systems\n");
     console_write("Yumnei: entered x86-64 long mode.\n");
