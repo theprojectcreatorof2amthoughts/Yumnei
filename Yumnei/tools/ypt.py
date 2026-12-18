@@ -22,6 +22,7 @@ from urllib.parse import urljoin, urlparse
 from urllib.request import Request, urlopen
 
 MANIFEST = "YUMNEI-PACKAGE.json"
+YPKG_MANIFEST = "ypkgmft.ymft"
 DB = Path("var/lib/ypt/installed.json")
 FORMAT = "yumnei-ypkg"
 VERSION = 1
@@ -115,16 +116,16 @@ def read_package(archive: Path) -> tuple[dict, dict[str, tuple[bytes, int]]]:
                     if member.name in members:
                         fail(f"duplicate YPKG archive entry: {member.name}")
                     members[member.name] = member
-                if MANIFEST not in members:
-                    fail(f"{archive}: missing ypkgmft.ymft")
-                stream = tar.extractfile(members[MANIFEST])
+                if YPKG_MANIFEST not in members:
+                    fail(f"{archive}: missing {YPKG_MANIFEST}")
+                stream = tar.extractfile(members[YPKG_MANIFEST])
                 assert stream is not None
                 manifest = json.loads(stream.read())
                 if (manifest.get("format") != FORMAT or manifest.get("format_version") != VERSION
                         or manifest.get("architecture") not in ("i686", "x86_64", "any")):
                     fail("unsupported YPKG manifest")
                 payload = {}
-                expected = {MANIFEST}
+                expected = {YPKG_MANIFEST}
                 if not isinstance(manifest.get("files"), list) or not manifest["files"]:
                     fail("YPKG manifest files must be a non-empty array")
                 for item in manifest["files"]:
