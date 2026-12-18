@@ -200,6 +200,13 @@ static void yex_command(int argc, char **argv)
         return;
     }
 
+    const struct yn_yex_header *header = image.header;
+    uint64_t memory_size = header->code_size + header->data_size + header->bss_size;
+    if (memory_size > 1024u * 1024u || header->stack_size > 64u * 1024u) {
+        console_write("yex: executable exceeds the current runtime image or stack limit\n");
+        return;
+    }
+
     console_write("Starting "); console_write(filename); console_write("\n");
     int status = yn_yex_execute(yex_file, size);
     console_write("yex: process exited with status ");
