@@ -1,4 +1,4 @@
-#include "../edfl.h"
+#include "../app.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -8,6 +8,29 @@ struct memory_file {
     char bytes[YN_EDFL_CAPACITY];
     size_t length;
 };
+
+struct fake_terminal {
+    int keys[4];
+    size_t next;
+    size_t draws;
+};
+
+static int fake_read_key(void *context)
+{
+    struct fake_terminal *terminal = context;
+    if (terminal->next >= 3u) return -1;
+    return terminal->keys[terminal->next++];
+}
+
+static void fake_draw(void *context, const struct yn_edfl_buffer *buffer,
+                      size_t line, size_t column, size_t first_visible,
+                      const char *path, int modified, const char *status)
+{
+    struct fake_terminal *terminal = context;
+    (void)buffer; (void)line; (void)column; (void)first_visible;
+    (void)path; (void)modified; (void)status;
+    ++terminal->draws;
+}
 
 static int memory_read(void *context, const char *path, void *destination,
                        size_t capacity, size_t *bytes_read)
@@ -64,6 +87,17 @@ int main(void)
     assert(!b.modified);
 
     assert(yn_edfl_load(&b, "12345", YN_EDFL_CAPACITY + 1u) == -1);
+
+    {
+        struct fake_terminal fake = {{'z', YN_EDFL_KEY_SAVE, YN_EDFL_KEY_QUIT}, 0, 0};
+        struct yn_edfl_terminal terminal = {&fake, fake_read_key, fake_draw};
+        yn_edfl_init(&b);
+        assert(yn_edfl_run(&b, "editor.txt", &terminal,
+                           memory_write, &file) == 0);
+        assert(file.length == 1 && file.bytes[0] == 'z');
+        assert(fake.draws == 3);
+    }
+
     puts("Yumnei EDFL editing-engine tests passed");
     return 0;
 }
