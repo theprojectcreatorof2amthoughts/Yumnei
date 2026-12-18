@@ -61,8 +61,13 @@ def read_manifest(raw: bytes) -> dict:
     for key in ("name", "version", "architecture", "files"):
         if key not in data:
             fail(f"manifest is missing {key!r}")
-    if not isinstance(data["name"], str) or not data["name"]:
+    if not isinstance(data["name"], str) or not data["name"] or
+            any(not (c.islower() or c.isdigit() or c in "-+._") for c in data["name"]):
         fail("invalid package name")
+    if not isinstance(data["version"], str) or not data["version"]:
+        fail("invalid package version")
+    if data["architecture"] not in ("i686", "x86_64", "any"):
+        fail("unsupported package architecture")
     if not isinstance(data["files"], list) or not data["files"]:
         fail("manifest files must be a non-empty list")
     seen = set()
@@ -73,9 +78,11 @@ def read_manifest(raw: bytes) -> dict:
         if rel in seen:
             fail(f"duplicate package path: {rel}")
         seen.add(rel)
-        if not isinstance(item["sha256"], str) or len(item["sha256"]) != 64:
+        if (not isinstance(item["sha256"], str) or len(item["sha256"]) != 64 or
+                any(c not in "0123456789abcdef" for c in item["sha256"].lower())):
             fail(f"invalid checksum for {rel}")
-        if not isinstance(item["mode"], int) or item["mode"] < 0 or item["mode"] > 0o755:
+        if (not isinstance(item["mode"], int) or isinstance(item["mode"], bool) or
+                item["mode"] < 0 or item["mode"] > 0o755):
             fail(f"invalid mode for {rel}")
     deps = data.get("dependencies", [])
     if not isinstance(deps, list) or any(not isinstance(x, str) or not x for x in deps):
@@ -240,6 +247,8 @@ def cmd_pack(args: argparse.Namespace) -> None:
     records = []
     for value in metadata.get("files", []):
         rel = safe_relative(value)
+        if str(rel) in contents:
+            fail(f"duplicate package path: {rel}")
         file_path = source.joinpath(*rel.parts)
         if file_path.is_symlink() or not file_path.is_file():
             fail(f"not a regular package file: {value}")
@@ -249,10 +258,13 @@ def cmd_pack(args: argparse.Namespace) -> None:
         records.append({"path": str(rel), "sha256": sha256_bytes(content), "mode": mode})
     if not records:
         fail("package.json must list at least one file")
+    architecture = metadata.get("architecture", "x86_64")
+    if architecture not in ("i686", "x86_64", "any"):
+        fail(f"unsupported package architecture: {architecture!r}")
     manifest = {
         "format": FORMAT, "format_version": VERSION,
         "name": metadata.get("name", ""), "version": metadata.get("version", ""),
-        "architecture": metadata.get("architecture", "x86_64"),
+        "architecture": architecture,
         "description": metadata.get("description", ""),
         "dependencies": metadata.get("dependencies", []),
         "files": sorted(records, key=lambda x: x["path"]),
