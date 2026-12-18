@@ -1,46 +1,36 @@
-# Yumnei V2.1 full-stack implementation status
+# Yumnei V2.1 implementation status
 
-This change addresses every component in the V2.1 system plan. It separates
-working host-side bootstrap tools and portable kernel code from kernel
-facilities that do not exist yet. A directory, interface, or document is not
-counted as a working OS feature.
+This document distinguishes facilities present in the current x86-64 boot path from host-side tools and planned kernel work. A source file or interface alone is not counted as a working OS feature.
 
-## Component matrix
+## Working in the current V2.1 boot path
 
-| Component | Added in this change | Still required before native runtime |
+| Component | Current implementation | Remaining limitations |
 | --- | --- | --- |
-| Base system | Expanded rootfs staging with Yumnei identity, /exf, /ess, /etc, /var, root profile, package DB, repository config and init contract | x86-64 VFS, persistent root mount, process loader, PID 1, TTY, login and native shell |
-| ypt | HTTPS index download, Ed25519 index verification, archive SHA-256 checks, dependency ordering, package search/install/upgrade/remove/list, local package support | Native executable, kernel package capability, TLS library integration and atomic VFS transactions |
-| raex | Capability bit definitions and kernel policy primitive with tests, plus authenticated privilege contract | Kernel credentials/capabilities, authentication, process creation and audit subsystem; no host sudo fallback |
-| network-core | Portable Ethernet II / IPv4 / UDP parser with bounds, checksum and fragmentation checks plus host tests | PCI, DMA, NIC driver, ARP, TCP, IPv4 routing, DHCP, DNS, sockets and kernel integration |
-| wifi-manager | Secure Wi-Fi profile CRUD utility; hidden passphrase input and mode-0600 profile database | Supported chipset driver, firmware, scanning/association, WPA2/WPA3 supplicant and network service |
-| tls-certificates | PEM import tool validates certificate blocks with OpenSSL and creates a package recipe | Reviewed CA bundle release, native TLS implementation, chain/hostname verification and update lifecycle |
-| yumn-ins | Installer stages a built rootfs and kernel onto two explicitly selected, already-mounted filesystems; checks GRUB EFI and asks for confirmation | Partition UI/GPT, filesystem formatting, disk drivers, root UUID discovery and a kernel that mounts root and starts init |
+| Boot | Limine Multiboot2 handoff, x86-64 long-mode entry, boot magic validation, and bounded memory-map parsing | No general physical frame allocator or complete memory manager |
+| Console | 80x25 VGA text console, hardware cursor, clear, backspace, tab, newline, and scrolling | Text mode only; no framebuffer/graphics console yet. COM1 is an optional bounded diagnostic mirror |
+| Keyboard | Shared PS/2 Set-1 polling driver used by the x86-64 shell; shift, caps lock, punctuation, Enter, Tab, and Backspace translation | No USB HID support; active x86-64 path polls rather than relying on keyboard IRQs |
+| Storage | ATA primary-master disk detection, MBR partition discovery, and ext2 mount | Current block driver is limited to the supported ATA device/partition layout |
+| Root filesystem | ext2 path lookup, file reads, directory listing, and working-directory changes; the rootfs provides `/exf`, `/ess`, and `/home/root` | No kernel file-write API or complete POSIX-style VFS |
+| Native execution | YEX v1 validation, x86-64 user entry, and `write` / `exit` syscall handling | One static user image/stack at a time; no scheduler, concurrent processes, or complete per-process address-space isolation |
+| Native shell | V2.1 banner and prompt; `ls`, `cd`, `pwd`, `cat`, `whoami`, `uname`, `echo`, `clear`, `help`, `exit`, and local `./program` YEX execution | YSEdit, LSF, GYY, YPT, and other tools must be installed as native userland executables before they are exposed as commands |
+| Package format | Host-side YPKG v1 pack, inspect, verify, and extract tooling | Native package manager, repository transactions, dependency resolution, and kernel integration are not complete |
 
-## Important boundaries
+The x86-64 kernel and parser tests build in CI. The QEMU smoke test boots the V2.1 image, injects shell input through the emulated PS/2 keyboard, reads the root filesystem, and runs the sample YEX program. The VGA text path is the primary display path; COM1 is not used for keyboard input or shell interaction.
 
-- Yumnei remains its own operating system. No Linux kernel modules or host
-  executables are copied into the target as native Yumnei programs.
-- Yumnei/tools/ypt.py, wifi-manager.py, import_ca_bundle.py, and yumn-ins.py
-  are host-side bootstrap tools. They help build and stage the system; they
-  are not native .yex applications.
-- raex intentionally has no fake implementation. It cannot safely elevate
-  privileges until the kernel has a real credential and capability model.
-- The capability primitive is not yet connected to process credentials, authentication, or a raex process-launch syscall. The x86-64 boot target still validates Multiboot2 entry and memory-map
-  parsing, then halts. It does not mount a root filesystem or execute programs.
-- yumn-ins does not partition or format disks. It only copies to existing
-  mounted filesystems and installs GRUB EFI. It prints a warning that the
-  current kernel cannot boot through to a usable shell.
+## Host-side tools and partial subsystems
 
-## Developer checks
+| Component | Current status | Not yet provided by the running kernel |
+| --- | --- | --- |
+| YPT | Host-side package tooling with index/archive verification and package operations | Native executable, TLS integration, and atomic filesystem transactions |
+| Raex | Capability definitions and a tested policy primitive | Kernel credentials, process capabilities, authentication, launch mediation, and audit |
+| Network core | Portable Ethernet II / IPv4 / UDP parser with host tests | PCI/DMA, NIC drivers, ARP, TCP, routing, DHCP, DNS, sockets, and kernel integration |
+| Wi-Fi manager | Host-side secure profile management | Supported chipset driver, firmware, scanning, association, and WPA supplicant |
+| TLS certificates | Host-side certificate import and validation tooling | Native TLS stack, trusted CA update lifecycle, and socket integration |
+| Yumn-ins | Host-side staging tool for already-mounted target filesystems | Partitioning, formatting, root discovery, and a complete native installer |
 
-From the Yumnei directory:
+## V2.1 boundaries
 
-    python3 -m py_compile tools/ypt.py tools/mkrootfs.py tools/yumn-ins.py tools/wifi-manager.py tools/import_ca_bundle.py
-    make test-ypt
-    make -C kernel/net test
-    python3 tools/mkrootfs.py build/rootfs
-
-The tests validate host-side packaging, rootfs staging, and the network packet
-parser. They do not substitute for QEMU tests of the eventual kernel VFS,
-drivers, process model, Wi-Fi hardware, TLS sockets, or physical-disk installer.
+- Yumnei V2.1's native kernel and application target is x86-64.
+- YEX is the native application format. The older 32-bit CAPP source/build is isolated behind explicit legacy targets and is not part of the default V2.1 build.
+- The kernel does not hardcode YSEdit, LSF, GYY, or the package manager as built-in commands. They belong in native userland and should only be advertised once their executables run through the YEX ABI.
+- SetOS is a separate graphical operating system above Yumnei; it is not required for the kernel to boot.
