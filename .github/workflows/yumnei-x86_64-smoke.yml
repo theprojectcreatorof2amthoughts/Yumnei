@@ -43,7 +43,7 @@ jobs:
       - name: Install boot and emulator tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential gcc-multilib libc6-dev-i386 clang lld grub-common grub-pc-bin xorriso mtools e2fsprogs qemu-system-x86
+          sudo apt-get install -y build-essential clang lld grub-common grub-pc-bin xorriso mtools e2fsprogs qemu-system-x86
       - name: Test ext2 and YEX format parsers
         working-directory: Yumnei
         run: make -f Makefile.x86_64-smoke test
@@ -77,7 +77,7 @@ jobs:
               for ch in line:
                   key = keys.get(ch, ch.lower())
                   monitor.sendall(('sendkey ' + key + chr(10)).encode())
-                  time.sleep(0.04)
+                  time.sleep(0.12)
               monitor.sendall(('sendkey ret' + chr(10)).encode())
               time.sleep(0.35)
           time.sleep(3)
