@@ -87,11 +87,11 @@ run: $(OUT) $(HDD_IMAGE)
 		-drive file=$(HDD_IMAGE),format=raw,if=ide,index=0
 
 run-iso: $(ISO_IMAGE) $(HDD_IMAGE)
-	qemu-system-x86_64 -machine accel=tcg -serial stdio -display none -boot d \
+	qemu-system-x86_64 -machine accel=tcg -boot d \
 		-cdrom $(ISO_IMAGE) -drive file=$(HDD_IMAGE),format=raw,if=ide,index=0
 
 run-disk-image: $(BOOT_DISK_IMAGE)
-	qemu-system-x86_64 -machine accel=tcg -serial stdio -display none -boot c \
+	qemu-system-x86_64 -machine accel=tcg -boot c \
 		-drive file=$(BOOT_DISK_IMAGE),format=raw,if=ide,index=0
 
 x86_64-smoke:
