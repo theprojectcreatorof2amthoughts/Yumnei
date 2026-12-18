@@ -32,7 +32,7 @@ bool vfs_chdir(const char *path)
         shell_copy(current_dir, sizeof(current_dir), "HDD:/");
         return true;
     }
-    if (shell_streq_ci(path, "HDD:/APPS")) {
+    if (shell_streq_ci(path, "HDD:/APPS") || shell_streq_ci(path, "/exf")) {
         shell_copy(current_dir, sizeof(current_dir), "HDD:/APPS");
         return true;
     }
