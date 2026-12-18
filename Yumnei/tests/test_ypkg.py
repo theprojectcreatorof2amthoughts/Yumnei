@@ -29,8 +29,7 @@ class YPKGBuilderTests(unittest.TestCase):
             root = Path(td)
             build = root / "build"
             (build / "include").mkdir(parents=True)
-            make_yex(build / "gyy.yex") if False else None
-            make_yex(build / "gyy.yex") if build.exists() else None
+            make_yex(build / "gyy.yex")
             (build / "ytdio.hly").write_text("#pragma once\n")
             config = root / "ypkgconf.ypcf"
             config.write_text(
