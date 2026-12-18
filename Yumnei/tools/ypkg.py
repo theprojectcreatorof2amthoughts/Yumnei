@@ -1,208 +1,150 @@
 #!/usr/bin/env python3
-"""Build and inspect Yumnei .ypkg packages (format v1)."""
+"""Build Yumnei .ypkg packages from ypkgconf.ypcf."""
 from __future__ import annotations
-
-import argparse
-import hashlib
-import json
-import os
+import argparse, fnmatch, hashlib, io, json, re, struct, tarfile
 from pathlib import Path, PurePosixPath
-import struct
-import zipfile
 
-MAGIC = b"YPKG"
-VERSION = 1
+MANIFEST = "ypkgmft.ymft"
 HEADER = struct.Struct("<4sHHIQ32s")
-MANIFEST_NAME = "yumnei-package.json"
-MAX_MANIFEST = 1024 * 1024
-MAX_PACKAGE = 2 * 1024 * 1024 * 1024
+MAGIC, VERSION = b"YPKG", 1
+ARCHES = {"i686", "x86_64", "any"}
 
+class PackageError(Exception):
+    pass
 
-def fail(message: str) -> "NoReturn":
-    raise SystemExit(f"ypkg: error: {message}")
+def fail(message):
+    raise PackageError(message)
 
+def unquote(value):
+    value=value.strip()
+    if len(value)>=2 and value[0]==value[-1] and value[0] in ("'", '"'):
+        return value[1:-1]
+    return value
 
-def safe_member(name: str) -> PurePosixPath:
-    path = PurePosixPath(name)
-    if not name or path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
-        fail(f"unsafe archive path: {name!r}")
-    if "\\" in name or ":" in name:
-        fail(f"invalid archive path: {name!r}")
-    return path
+def safe_path(value):
+    p=PurePosixPath(value)
+    if p.is_absolute() or not p.parts or any(x in ("", ".", "..") for x in p.parts) or "\\" in value or ":" in value:
+        fail("unsafe package path: "+repr(value))
+    return str(p)
 
+def yex_arch(path):
+    import struct
+    raw=path.read_bytes()
+    fmt=struct.Struct("<4sHHHHQQQQQQII12s")
+    if len(raw)<80: fail(f"{path}: truncated YEX header")
+    h=fmt.unpack_from(raw)
+    if h[0]!=b"YEX1" or h[1]!=1 or h[2]!=80 or h[4]!=0 or h[5]!=len(raw):
+        fail(f"{path}: invalid YEX v1 header")
+    if h[3]!=1: fail(f"{path}: unsupported YEX architecture")
+    if h[6]<80 or h[6]+h[7]>len(raw) or not h[7] or h[10]>=h[7]:
+        fail(f"{path}: invalid YEX code range")
+    if h[8]+h[9]>len(raw) or h[8]<h[6]+h[7]:
+        fail(f"{path}: invalid YEX data range")
+    if h[11]>16*1024*1024 or not 65536<=h[12]<=8*1024*1024 or any(h[13]):
+        fail(f"{path}: invalid YEX memory limits/reserved bytes")
+    return h[3]
 
-def load_package(directory: Path) -> tuple[dict, bytes]:
-    root = directory.resolve()
-    manifest_path = root / MANIFEST_NAME
-    if not manifest_path.is_file():
-        fail(f"{MANIFEST_NAME} is missing from {root}")
-    try:
-        metadata = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-        fail(f"cannot read package manifest: {exc}")
-
-    for key in ("name", "version", "architecture"):
-        if not isinstance(metadata.get(key), str) or not metadata[key].strip():
-            fail(f"manifest field {key!r} must be a non-empty string")
-
-    files = []
-    for path in sorted(root.rglob("*")):
-        if path.is_symlink():
-            fail("symbolic links are not supported: " + str(path.relative_to(root)))
-        if path == manifest_path or not path.is_file():
+def parse_config(path):
+    c={"name":path.stem.lower(),"version":"0.1.0","architecture":"any","description":"","dependencies":[],"usedir":"build","outpt":"pkgbld","rules":[]}
+    active=True
+    for n,raw in enumerate(path.read_text(encoding="utf-8").splitlines(),1):
+        line=raw.strip()
+        if not line or line.startswith("#"): continue
+        m=re.fullmatch(r"\$(usedir|outpt|pkgname|version|arch|description|depends)\s+(.+?)(?:\s+#\w+#)?",line)
+        if m:
+            key,val=m.groups(); val=unquote(val)
+            key={"pkgname":"name","arch":"architecture"}.get(key,key)
+            if key=="dependencies": c[key]=[x.strip() for x in val.split(",") if x.strip()]
+            elif key=="depends": c["dependencies"]=[x.strip() for x in val.split(",") if x.strip()]
+            else: c[key]=val
             continue
-        relative = path.relative_to(root).as_posix()
-        safe_member(relative)
-        data = path.read_bytes()
-        files.append({
-            "path": relative,
-            "size": len(data),
-            "sha256": hashlib.sha256(data).hexdigest(),
-            "mode": path.stat().st_mode & 0o777,
-        })
+        m=re.fullmatch(r"!if\s+(dir|otp)\s*==\s*0",line)
+        if m: active=False; continue
+        if line.startswith("!else"): active=True; continue
+        if line=="!cont": active=True; continue
+        if line.startswith("!errcd "):
+            code=int(line.split(None,1)[1])
+            if code: fail(f"{path}:{n}: configuration returned error {code}")
+            continue
+        if not active: continue
+        m=re.fullmatch(r"!cnvrt\s+(.+?)\s*->\s*\.yex",line)
+        if m:
+            # YEX is machine code for Yumnei's ABI, not a renamed host executable.
+            c.setdefault("conversions",[]).append(unquote(m.group(1))); continue
+        m=re.fullmatch(r"!pkgup\s+(.+?)\s*=>\s*(.+)",line)
+        if m:
+            c["rules"].append((m.group(1).strip(),unquote(m.group(2)))); continue
+        if line.startswith("!$ cln:"): continue
+        if line.startswith("rm -rf "): continue
+        fail(f"{path}:{n}: unknown directive {line!r}")
+    if c["architecture"] not in ARCHES: fail("architecture must be i686, x86_64, or any")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9+._-]*",c["name"]): fail("invalid package name")
+    if not c["version"]: fail("package version is empty")
+    return c
 
-    metadata = dict(metadata)
-    metadata["format"] = "ypkg"
-    metadata["format_version"] = VERSION
-    metadata["files"] = files
+def build(config_path):
+    config_path=config_path.resolve()
+    c=parse_config(config_path)
+    root=config_path.parent
+    source=(root/c["usedir"]).resolve()
+    if not source.is_dir(): fail(f"input directory not found: {source}")
+    files={}; records=[]
+    if not c["rules"]: fail("configuration needs at least one !pkgup rule")
+    for pattern,_output in c["rules"]:
+        matches=sorted(p for p in source.rglob("*") if p.is_file() and fnmatch.fnmatch(p.name,pattern))
+        if not matches: fail(f"no files match {pattern!r}")
+        for p in matches:
+            if p.is_symlink(): fail(f"symlinks are not packageable: {p}")
+            suffix=p.suffix.lower()
+            if suffix==".yex":
+                arch=yex_arch(p)
+                if c["architecture"]=="i686" or arch!=1: fail("current YEX v1 runtime supports x86_64 only")
+                arc="exp/"+p.name; dest="exf/"+p.name
+            elif suffix in (".hly",".h",".hpp"):
+                arc="ext/yinclude/"+p.name; dest="ess/yinclude/"+p.name
+            elif suffix in (".a",".lib",".so"):
+                arc="ext/ylib/"+p.name; dest="ess/ylib/"+p.name
+            else:
+                fail(f"unsupported payload type: {p.name}; expected .yex, include, or library")
+            if arc in files: fail(f"duplicate package path: {arc}")
+            data=p.read_bytes(); files[arc]=data
+            records.append({"archive_path":arc,"install_path":dest,"size":len(data),"sha256":hashlib.sha256(data).hexdigest(),"mode":493 if arc.startswith("exp/") else 420})
+    manifest={"format":"yumnei-ypkg","format_version":1,"name":c["name"],"version":c["version"],"architecture":c["architecture"],"description":c["description"],"dependencies":c["dependencies"],"files":sorted(records,key=lambda x:x["archive_path"])}
+    output_dir=(root/c["outpt"]).resolve(); output_dir.mkdir(parents=True,exist_ok=True)
+    output=output_dir/(c["name"]+"-"+c["version"]+".ypkg")
+    buffer=io.BytesIO()
+    with tarfile.open(fileobj=buffer,mode="w:gz") as tar:
+        raw=json.dumps(manifest,indent=2,sort_keys=True).encode()
+        info=tarfile.TarInfo(MANIFEST); info.size=len(raw); info.mode=0o644
+        tar.addfile(info,io.BytesIO(raw))
+        for name,data in sorted(files.items()):
+            info=tarfile.TarInfo(name); info.size=len(data); info.mode=0o755 if name.startswith("exp/") else 0o644
+            tar.addfile(info,io.BytesIO(data))
+    payload=buffer.getvalue()
+    digest=hashlib.sha256(payload).digest()
+    output.write_bytes(HEADER.pack(MAGIC,VERSION,0,0,len(payload),digest)+payload)
+    print(f"created {output} ({len(files)} files)")
+    return output
 
+def main():
+    p=argparse.ArgumentParser(prog="ypkg",description="Yumnei package builder")
+    sub=p.add_subparsers(dest="command",required=True)
+    b=sub.add_parser("build"); b.add_argument("config",nargs="?",type=Path,default=Path("ypkgconf.ypcf"))
+    a=sub.add_parser("info"); a.add_argument("package",type=Path)
+    args=p.parse_args()
     try:
-        import io
-        buffer = io.BytesIO()
-        with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-            for item in files:
-                archive.write(root / item["path"], item["path"])
-        payload = buffer.getvalue()
-    except OSError as exc:
-        fail(f"cannot create package payload: {exc}")
-    return metadata, payload
+        if args.command=="build": build(args.config)
+        else:
+            raw=args.package.read_bytes()
+            if len(raw)<HEADER.size: fail("truncated YPKG header")
+            magic,ver,flags,mlen,plen,digest=HEADER.unpack_from(raw)
+            payload=raw[HEADER.size:]
+            if magic!=MAGIC or ver!=VERSION or flags or mlen or plen!=len(payload) or hashlib.sha256(payload).digest()!=digest: fail("invalid YPKG container")
+            with tarfile.open(fileobj=io.BytesIO(payload),mode="r:gz") as tar:
+                mf=tar.extractfile(MANIFEST)
+                if mf is None: fail("missing ypkgmft.ymft")
+                print(json.dumps(json.loads(mf.read()),indent=2))
+    except (PackageError,OSError,ValueError,tarfile.TarError,json.JSONDecodeError) as e:
+        p.exit(1,f"ypkg: error: {e}\n")
 
-
-def write_package(directory: Path, output: Path) -> None:
-    metadata, payload = load_package(directory)
-    manifest = json.dumps(metadata, sort_keys=True, indent=2).encode("utf-8")
-    if len(manifest) > MAX_MANIFEST:
-        fail("manifest exceeds 1 MiB")
-    digest = hashlib.sha256(manifest + payload).digest()
-    header = HEADER.pack(MAGIC, VERSION, 0, len(manifest), len(payload), digest)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(header + manifest + payload)
-    print(f"Created {output} ({len(metadata['files'])} files, {len(payload)} payload bytes)")
-
-
-def read_package(path: Path) -> tuple[dict, bytes]:
-    raw = path.read_bytes()
-    if len(raw) < HEADER.size:
-        fail("file is shorter than the YPKG header")
-    magic, version, flags, manifest_size, payload_size, digest = HEADER.unpack_from(raw)
-    if magic != MAGIC:
-        fail("not a Yumnei package (missing YPKG magic)")
-    if version != VERSION:
-        fail(f"unsupported package format version: {version}")
-    if flags != 0:
-        fail(f"unsupported package flags: 0x{flags:04x}")
-    if manifest_size > MAX_MANIFEST or payload_size > MAX_PACKAGE:
-        fail("declared package component exceeds safety limits")
-    expected_size = HEADER.size + manifest_size + payload_size
-    if expected_size != len(raw):
-        fail("package length does not match its header")
-    manifest_bytes = raw[HEADER.size:HEADER.size + manifest_size]
-    payload = raw[HEADER.size + manifest_size:]
-    if hashlib.sha256(manifest_bytes + payload).digest() != digest:
-        fail("package SHA-256 integrity check failed")
-    try:
-        metadata = json.loads(manifest_bytes.decode("utf-8"))
-    except (UnicodeError, json.JSONDecodeError) as exc:
-        fail(f"invalid package manifest: {exc}")
-    if metadata.get("format") != "ypkg" or metadata.get("format_version") != VERSION:
-        fail("manifest format/version does not match package header")
-    if not isinstance(metadata.get("files"), list):
-        fail("manifest files must be an array")
-    return metadata, payload
-
-
-def verify_package(path: Path) -> None:
-    metadata, payload = read_package(path)
-    import io
-    try:
-        with zipfile.ZipFile(io.BytesIO(payload), "r") as archive:
-            actual = set(archive.namelist())
-            expected = set()
-            for item in metadata["files"]:
-                if not isinstance(item, dict) or not isinstance(item.get("path"), str):
-                    fail("invalid file record in manifest")
-                name = item["path"]
-                safe_member(name)
-                expected.add(name)
-                info = archive.getinfo(name)
-                data = archive.read(name)
-                if len(data) != item.get("size") or hashlib.sha256(data).hexdigest() != item.get("sha256"):
-                    fail(f"file integrity mismatch: {name}")
-            if actual != expected:
-                fail("archive contents do not match manifest file list")
-    except (zipfile.BadZipFile, KeyError, OSError) as exc:
-        fail(f"invalid package payload: {exc}")
-    print(f"Verified {metadata['name']} {metadata['version']} ({len(expected)} files)")
-
-
-def inspect_package(path: Path) -> None:
-    metadata, _ = read_package(path)
-    print(f"{metadata.get('name')} {metadata.get('version')}")
-    print(f"Architecture: {metadata.get('architecture')}")
-    print(f"Description: {metadata.get('description', '')}")
-    print(f"Dependencies: {', '.join(metadata.get('dependencies', [])) or '(none)'}")
-    print("Files:")
-    for item in metadata["files"]:
-        print(f"  {item['path']} ({item['size']} bytes)")
-
-
-def extract_package(path: Path, destination: Path) -> None:
-    metadata, payload = read_package(path)
-    verify_package(path)
-    root = destination.resolve()
-    root.mkdir(parents=True, exist_ok=True)
-    import io
-    with zipfile.ZipFile(io.BytesIO(payload), "r") as archive:
-        for item in metadata["files"]:
-            relative = safe_member(item["path"])
-            target = (root / Path(*relative.parts)).resolve()
-            if target != root and root not in target.parents:
-                fail(f"archive path escapes destination: {item['path']}")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(archive.read(item["path"]))
-            mode = item.get("mode", 0o644)
-            if not isinstance(mode, int) or mode < 0 or mode > 0o777:
-                fail(f"invalid file mode: {item['path']}")
-            os.chmod(target, mode & 0o755)
-    print(f"Extracted {metadata['name']} to {root}")
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(prog="ypkg", description="Yumnei package builder and inspector")
-    sub = parser.add_subparsers(dest="command", required=True)
-    pack = sub.add_parser("pack", help="build a .ypkg from a package directory")
-    pack.add_argument("directory", type=Path)
-    pack.add_argument("-o", "--output", required=True, type=Path)
-    for name in ("inspect", "verify"):
-        command = sub.add_parser(name)
-        command.add_argument("package", type=Path)
-    extract = sub.add_parser("extract", help="safely extract a verified package")
-    extract.add_argument("package", type=Path)
-    extract.add_argument("-C", "--directory", required=True, type=Path)
-    args = parser.parse_args()
-
-    try:
-        if args.command == "pack":
-            write_package(args.directory, args.output)
-        elif args.command == "inspect":
-            inspect_package(args.package)
-        elif args.command == "verify":
-            verify_package(args.package)
-        elif args.command == "extract":
-            extract_package(args.package, args.directory)
-    except OSError as exc:
-        fail(str(exc))
-
-
-if __name__ == "__main__":
-    main()
+if __name__=="__main__": main()
