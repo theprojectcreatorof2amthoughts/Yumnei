@@ -5,6 +5,8 @@
 #include "kernel/irq/pic.h"
 #include "kernel/types.h"
 
+#define COM1_DATA 0x3F8u
+#define COM1_STATUS 0x3FDu
 #define PS2_DATA        0x60u
 #define PS2_STATUS      0x64u
 #define KEYBOARD_BUFFER_SIZE 128u
@@ -253,7 +255,12 @@ static int keyboard_poll_scancode(void) {
     if(status&0x20u) return -1;
     return ps2_translate_scancode(code);
 }
-int keyboard_poll_char(void) { return keyboard_poll_scancode(); }
+int keyboard_poll_char(void) {
+    int c = keyboard_poll_scancode();
+    if (c >= 0) return c;
+    if (inb(COM1_STATUS) & 0x01u) return (unsigned char)inb(COM1_DATA);
+    return -1;
+}
 char keyboard_getchar(void) {
-    for(;;) { int c=keyboard_poll_scancode(); if(c>=0) return (char)c; asm volatile("pause"); }
+    for (;;) { int c = keyboard_poll_char(); if (c >= 0) return (char)c; asm volatile("pause"); }
 }
