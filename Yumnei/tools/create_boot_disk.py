@@ -36,10 +36,20 @@ def write_mbr(image: pathlib.Path) -> None:
         output.write(mbr)
 
 
+def resolve_mke2fs() -> list[str]:
+    e2fsprogs = os.environ.get("E2FSPROGS") or shutil.which("e2fsprogs")
+    if e2fsprogs:
+        return [e2fsprogs, "--unpin-program=mke2fs"]
+    mke2fs = shutil.which("mke2fs")
+    if mke2fs:
+        return [mke2fs]
+    raise RuntimeError("mke2fs not found; set E2FSPROGS to the e2fsprogs executable")
+
+
 def format_partition(image: pathlib.Path, root: pathlib.Path, filesystem_uuid: str) -> None:
     partition_blocks = (IMAGE_SIZE // SECTOR_SIZE - FIRST_PARTITION_LBA) // 2
     run(
-        "mke2fs",
+        *resolve_mke2fs(),
         "-q",
         "-F",
         "-t",
@@ -67,7 +77,7 @@ def main() -> int:
     parser.add_argument("grub_config", type=pathlib.Path)
     args = parser.parse_args()
 
-    required_tools = ("mke2fs",) if args.data_only else ("grub-install", "mke2fs")
+    required_tools = ("grub-install",) if not args.data_only else ()
     missing = [tool for tool in required_tools if shutil.which(tool) is None]
     if missing:
         parser.error("missing required tools: " + ", ".join(missing))

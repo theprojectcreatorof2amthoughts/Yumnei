@@ -4,7 +4,7 @@
 .set MB2_LENGTH, mb2_header_end - mb2_header_start
 .set MB2_CHECKSUM, -(MB2_MAGIC + MB2_ARCH + MB2_LENGTH)
 
-.section .multiboot
+.section .multiboot,"a"
 .align 8
 mb2_header_start:
     .long MB2_MAGIC
