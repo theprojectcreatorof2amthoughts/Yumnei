@@ -24,6 +24,12 @@ on:
   pull_request:
     paths:
       - "Yumnei/arch/x86_64/**"
+      - "Yumnei/kernel/apps/**"
+      - "Yumnei/kernel/drivers/**"
+      - "Yumnei/kernel/fs/vfs.*"
+      - "Yumnei/kernel/arch/**"
+      - "Yumnei/kernel/irq/**"
+      - "Yumnei/Makefile"
       - "Yumnei/Makefile.x86_64-smoke"
       - "Yumnei/linker64.ld"
       - "iso/boot/grub/grub.cfg"
