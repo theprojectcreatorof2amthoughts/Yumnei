@@ -7,6 +7,7 @@ from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 YPT = TOOLS / "ypt.py"
+YPKG = TOOLS / "ypkg.py"
 MKROOTFS = TOOLS / "mkrootfs.py"
 
 
@@ -126,6 +127,34 @@ class YumneiPackageManagerTests(unittest.TestCase):
             result = self.run_tool(YPT, "pack", package_dir, "-o",
                                    temp / "duplicate.ypkg", ok=False)
             self.assertIn("duplicate package path", result.stderr)
+
+    def test_installs_ypkgconf_generated_package_layout(self):
+        import struct
+        with tempfile.TemporaryDirectory() as temporary:
+            temp = Path(temporary)
+            build = temp / "build"
+            build.mkdir()
+            # Minimal structurally valid YEX v1 fixture (one-byte code section).
+            header = struct.pack(
+                "<4sHHHHQQQQQQII12s",
+                b"YEX1", 1, 80, 1, 0, 81, 80, 1, 81, 0, 0,
+                0, 65536, b"\\0" * 12,
+            )
+            (build / "hello.yex").write_bytes(header + b"\\xc3")
+            config = temp / "ypkgconf.ypcf"
+            config.write_text(
+                '$pkgname "hello-yex"\\n$version "1.0"\\n$arch "x86_64"\\n'
+                '$usedir "build" #dir#\\n$outpt "pkgbld" #otp#\\n'
+                '!pkgup *.yex => "*otp*/hello.ypkg"\\n',
+                encoding="utf-8",
+            )
+            self.run_tool(YPKG, "build", config)
+            archive = temp / "pkgbld" / "hello.ypkg"
+            root = temp / "root"
+            self.run_tool(MKROOTFS, root)
+            self.run_tool(YPT, "verify", archive)
+            self.run_tool(YPT, "ins", archive, "--root", root)
+            self.assertEqual((root / "exf/hello.yex").read_bytes(), header + b"\\xc3")
 
 
 if __name__ == "__main__":
