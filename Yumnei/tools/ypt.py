@@ -91,6 +91,56 @@ def read_manifest(raw: bytes) -> dict:
 
 
 def read_package(archive: Path) -> tuple[dict, dict[str, tuple[bytes, int]]]:
+    # YPKG v1 container: fixed integrity header + gzip tar payload.
+    raw = archive.read_bytes()
+    if raw.startswith(b"YPKG"):
+        import io
+        import struct
+        header = struct.Struct("<4sHHIQ32s")
+        if len(raw) < header.size:
+            fail("truncated YPKG container")
+        magic, version, flags, manifest_size, payload_size, digest = header.unpack_from(raw)
+        payload_bytes = raw[header.size:]
+        if (magic != b"YPKG" or version != 1 or flags != 0 or manifest_size != 0
+                or payload_size != len(payload_bytes)
+                or hashlib.sha256(payload_bytes).digest() != digest):
+            fail("invalid YPKG container header or integrity digest")
+        try:
+            with tarfile.open(fileobj=io.BytesIO(payload_bytes), mode="r:gz") as tar:
+                members = {m.name: m for m in tar.getmembers() if m.isfile()}
+                if MANIFEST not in members:
+                    fail(f"{archive}: missing ypkgmft.ymft")
+                stream = tar.extractfile(members[MANIFEST])
+                assert stream is not None
+                manifest = json.loads(stream.read())
+                if (manifest.get("format") != FORMAT or manifest.get("format_version") != VERSION
+                        or manifest.get("architecture") not in ("i686", "x86_64", "any")):
+                    fail("unsupported YPKG manifest")
+                payload = {}
+                expected = {MANIFEST}
+                for item in manifest.get("files", []):
+                    if not isinstance(item, dict):
+                        fail("invalid YPKG file record")
+                    arc = str(safe_relative(item.get("archive_path", "")))
+                    dest = str(safe_relative(item.get("install_path", "")))
+                    expected.add(arc)
+                    member = members.get(arc)
+                    if member is None:
+                        fail(f"missing YPKG payload: {arc}")
+                    file_stream = tar.extractfile(member)
+                    assert file_stream is not None
+                    content = file_stream.read()
+                    if len(content) != item.get("size") or sha256_bytes(content) != item.get("sha256"):
+                        fail(f"checksum mismatch: {arc}")
+                    mode = item.get("mode", 0o644)
+                    if not isinstance(mode, int) or isinstance(mode, bool) or mode < 0 or mode > 0o755:
+                        fail(f"invalid mode for {arc}")
+                    payload[dest] = (content, mode)
+                if set(members) != expected:
+                    fail("YPKG archive entries do not match its manifest")
+                return manifest, payload
+        except (tarfile.TarError, OSError, json.JSONDecodeError) as exc:
+            fail(f"cannot read {archive}: {exc}")
     try:
         with tarfile.open(archive, "r:gz") as tar:
             members = tar.getmembers()
