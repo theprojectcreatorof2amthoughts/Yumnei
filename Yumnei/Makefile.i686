@@ -47,7 +47,7 @@ $(ISO): $(OUT) limine-tools
 	cp $(LIMINE_DIR)/limine-bios.sys $(STAGING)/boot/limine-bios.sys
 	cp $(LIMINE_BIOS_CD) $(STAGING)/boot/limine-bios-cd.bin
 	printf '%s\n' 'timeout: 0' 'default_entry: 1' 'interface_branding: Yumnei' '/Yumnei V2.1 (i686 bootstrap)' '    protocol: multiboot2' '    path: boot():/boot/krnl.elf' > $(STAGING)/boot/limine.conf
-	xorriso -as mkisofs -R -r -J -b boot/limine-bios-cd.bin -no-emul-boot -boot-load-size 4 -boot-info-table $(STAGING) -o $@
+	xorriso -as mkisofs -R -r -J -b boot/limine-bios-cd.bin -no-emul-boot -boot-load-size 4 -boot-info-table -hfsplus -apm-block-size 2048 --protective-msdos-label $(STAGING) -o $@
 	$(LIMINE_BIN) bios-install $@
 
 iso: $(ISO)
