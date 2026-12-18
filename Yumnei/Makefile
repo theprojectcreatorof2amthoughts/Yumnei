@@ -41,6 +41,7 @@ legacy-run:
 legacy-iso: $(ISO_IMAGE)
 legacy-disk-image:
 	$(MAKE) -f Makefile.x86_64-smoke disk
+
 $(GENERATED_CAPPS): $(PACKAGED_CAPPS) tools/embed_capps.sh
 	./tools/embed_capps.sh $@ $(PACKAGED_CAPPS)
 
@@ -130,6 +131,6 @@ test-ypt:
 
 .PHONY: rootfs package-example test-ypt
 
-.PHONY: all limine-tools install-image disk-image run run-iso run-disk-image x86_64-smoke x86_64-run clean
+.PHONY: all v21 legacy legacy-run legacy-iso legacy-disk-image limine-tools install-image disk-image run run-iso run-disk-image x86_64-smoke x86_64-run clean
 
 -include $(DEP)
