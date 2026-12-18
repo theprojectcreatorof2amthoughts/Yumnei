@@ -116,11 +116,6 @@ static int has_suffix(const char *name,const char *suffix){
     size_t a=strlen(name),b=strlen(suffix);if(a<b)return 0;
     name+=a-b;for(size_t i=0;i<b;i++){char x=name[i],y=suffix[i];if(x>='A'&&x<='Z')x=(char)(x+32);if(y>='A'&&y<='Z')y=(char)(y+32);if(x!=y)return 0;}return 1;
 }
-static int safe_executable_name(const char *name){
-    if(!name||!*name||strlen(name)>96u)return 0;
-    for(const char *p=name;*p;p++)if(*p=='/'||*p=='\\'||*p==':'||*p==' '||*p=='\t')return 0;
-    return 1;
-}
 static int tokenize(char *line,char **argv){
     int argc=0;char *p=line;
     while(*p&&argc<(int)SHELL_ARGS){while(*p==' '||*p=='\t')*p++=0;if(!*p)break;argv[argc++]=p;while(*p&&*p!=' '&&*p!='\t')p++;if(*p)*p++=0;}
@@ -160,7 +155,7 @@ static void yex_command(int argc, char **argv)
     }
     const char *operation = "run";
     const char *path = argv[1];
-    if (argc >= 3 && (string_equal_ci(argv[1], "run") == 0 ||
+    if (argc == 3 && (string_equal_ci(argv[1], "run") == 0 ||
                       string_equal_ci(argv[1], "verify") == 0 ||
                       string_equal_ci(argv[1], "info") == 0)) {
         operation = argv[1];
