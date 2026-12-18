@@ -7,9 +7,10 @@
 #define PS2_STATUS      0x64u
 #define KEYBOARD_BUFFER_SIZE 128u
 
-static bool shift_pressed;
+static u8 shift_state;
 static bool caps_lock;
 static bool extended_scancode;
+static u8 pause_bytes_remaining;
 static volatile char keyboard_buffer[KEYBOARD_BUFFER_SIZE];
 static volatile u32 keyboard_buffer_head;
 static volatile u32 keyboard_buffer_tail;
@@ -112,46 +113,31 @@ static void keyboard_enqueue(char c)
 
 static int ps2_translate_scancode(u8 scancode)
 {
-    if (scancode == 0xE0u || scancode == 0xE1u) {
-        extended_scancode = true;
-        return -1;
-    }
-    if (extended_scancode) {
-        extended_scancode = false;
-        return -1;
-    }
-    if (scancode == 0x2Au || scancode == 0x36u) {
-        shift_pressed = true;
-        return -1;
-    }
-    if (scancode == 0xAAu || scancode == 0xB6u) {
-        shift_pressed = false;
-        return -1;
-    }
-    if (scancode == 0x3Au) {
-        caps_lock = !caps_lock;
-        return -1;
-    }
-    if (scancode & 0x80u) {
-        return -1;
-    }
-
+    if (pause_bytes_remaining) { --pause_bytes_remaining; return -1; }
+    if (scancode == 0xE1u) { pause_bytes_remaining = 5u; extended_scancode = false; return -1; }
+    if (scancode == 0xE0u) { extended_scancode = true; return -1; }
+    if (extended_scancode) { extended_scancode = false; return -1; }
+    if (scancode == 0x2Au) { shift_state |= 1u; return -1; }
+    if (scancode == 0x36u) { shift_state |= 2u; return -1; }
+    if (scancode == 0xAAu) { shift_state &= (u8)~1u; return -1; }
+    if (scancode == 0xB6u) { shift_state &= (u8)~2u; return -1; }
+    if (scancode == 0x3Au) { caps_lock = !caps_lock; return -1; }
+    if (scancode & 0x80u) return -1;
     char c = scancode_map[scancode];
-    if (c >= 'a' && c <= 'z') {
-        if (shift_pressed != caps_lock) {
-            c = (char)(c - ('a' - 'A'));
-        }
-    } else if (shift_pressed && shifted_scancode_map[scancode]) {
+    bool shifted = shift_state != 0u;
+    if ((u8)c >= 97u && (u8)c <= 122u) {
+        if (shifted != caps_lock) c = (char)(c - 32);
+    } else if (shifted && shifted_scancode_map[scancode]) {
         c = shifted_scancode_map[scancode];
     }
     return c ? (unsigned char)c : -1;
 }
-
 void keyboard_init(void)
 {
-    shift_pressed = false;
+    shift_state = 0;
     caps_lock = false;
     extended_scancode = false;
+    pause_bytes_remaining = 0;
     keyboard_buffer_head = 0;
     keyboard_buffer_tail = 0;
 
@@ -160,7 +146,7 @@ void keyboard_init(void)
     }
 
     if (!ps2_enable_keyboard()) {
-        console_write("[keyboard] PS/2 controller unavailable; input may be unavailable.\\n");
+        console_write("[keyboard] PS/2 controller unavailable; input may be unavailable.\n");
         return;
     }
 }
