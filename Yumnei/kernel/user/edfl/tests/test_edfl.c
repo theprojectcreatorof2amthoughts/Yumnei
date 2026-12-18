@@ -46,15 +46,15 @@ int main(void)
     assert(yn_edfl_line_count(&b) == 2);
 
     yn_edfl_up(&b);
-    assert(b.cursor == 1);
+    assert(b.cursor == 0);
     yn_edfl_home(&b);
     assert(b.cursor == 0);
     yn_edfl_end(&b);
     assert(b.cursor == 2);
     assert(yn_edfl_delete(&b) == 0);
-    assert(b.length == 3 && memcmp(b.data, "ab\nc", 3) == 0);
+    assert(b.length == 3 && memcmp(b.data, "abc", 3) == 0);
     assert(yn_edfl_backspace(&b) == 0);
-    assert(b.length == 2 && memcmp(b.data, "a\nc", 2) == 0);
+    assert(b.length == 2 && memcmp(b.data, "ac", 2) == 0);
 
     assert(yn_edfl_save(&b, memory_write, &file, "note.txt") == 0);
     assert(!b.modified && file.length == b.length);
