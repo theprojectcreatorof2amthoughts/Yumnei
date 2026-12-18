@@ -40,5 +40,13 @@ $(YPKG_EXAMPLE): packages/examples/hello/package.json packages/examples/hello/ex
 test-ypt:
 	python3 -m unittest discover -s tests -p 'test_ypt.py'
 
+test-edfl:
+	$(MAKE) -C kernel/user/edfl test
+
+test-raex:
+	$(MAKE) -C kernel/security test
+
+test: test-ypt test-edfl test-raex
+
 clean:
 	rm -rf $(BUILD_DIR) build-x86_64 krnl.elf yumnei.iso yumnei-hdd.img
