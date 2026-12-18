@@ -148,14 +148,94 @@ def build(config_path):
     print(f"created {output} ({len(files)} files)")
     return output
 
+def legacy_pack(directory, output):
+    import zipfile
+    root=directory.resolve()
+    manifest_path=root/"yumnei-package.json"
+    if not manifest_path.is_file(): fail(f"missing {manifest_path.name}")
+    metadata=json.loads(manifest_path.read_text(encoding="utf-8"))
+    entries=[]
+    buffer=io.BytesIO()
+    with zipfile.ZipFile(buffer,"w",compression=zipfile.ZIP_DEFLATED) as zf:
+        for item in sorted(root.rglob("*")):
+            if item.is_symlink(): fail("legacy package does not permit symlinks")
+            if not item.is_file() or item==manifest_path: continue
+            rel=safe_path(item.relative_to(root).as_posix())
+            data=item.read_bytes()
+            entries.append({"path":rel,"size":len(data),"sha256":hashlib.sha256(data).hexdigest(),"mode":item.stat().st_mode&0o777})
+            zf.writestr(rel,data)
+    metadata.update({"format":"ypkg","format_version":1,"files":entries})
+    encoded=json.dumps(metadata,sort_keys=True,indent=2).encode()
+    payload=buffer.getvalue()
+    digest=hashlib.sha256(encoded+payload).digest()
+    output.parent.mkdir(parents=True,exist_ok=True)
+    output.write_bytes(HEADER.pack(MAGIC,VERSION,0,len(encoded),len(payload),digest)+encoded+payload)
+    print(f"Created {output} ({len(entries)} files)")
+
+def legacy_read(package):
+    import zipfile
+    raw=package.read_bytes()
+    if len(raw)<HEADER.size: fail("truncated legacy YPKG")
+    magic,version,flags,manifest_size,payload_size,digest=HEADER.unpack_from(raw)
+    if magic!=MAGIC or version!=VERSION or flags or manifest_size<=0:
+        fail("not a legacy YPKG container")
+    if HEADER.size+manifest_size+payload_size!=len(raw): fail("invalid legacy package length")
+    manifest=raw[HEADER.size:HEADER.size+manifest_size]
+    payload=raw[HEADER.size+manifest_size:]
+    if hashlib.sha256(manifest+payload).digest()!=digest: fail("legacy package integrity check failed")
+    data=json.loads(manifest.decode("utf-8"))
+    if data.get("format")!="ypkg" or data.get("format_version")!=1: fail("unsupported legacy package manifest")
+    return data,payload
+
+def legacy_verify(package):
+    import zipfile
+    manifest,payload=legacy_read(package)
+    expected=set()
+    with zipfile.ZipFile(io.BytesIO(payload),"r") as zf:
+        if len(zf.namelist())!=len(set(zf.namelist())): fail("duplicate legacy archive entry")
+        for item in manifest.get("files",[]):
+            name=safe_path(item.get("path","")); expected.add(name)
+            content=zf.read(name)
+            if len(content)!=item.get("size") or hashlib.sha256(content).hexdigest()!=item.get("sha256"):
+                fail(f"legacy payload checksum mismatch: {name}")
+        if set(zf.namelist())!=expected: fail("legacy payload does not match manifest")
+    print(f"Verified {manifest['name']} {manifest['version']} ({len(expected)} files)")
+
+def legacy_extract(package,destination):
+    import zipfile
+    legacy_verify(package)
+    manifest,payload=legacy_read(package)
+    root=destination.resolve(); root.mkdir(parents=True,exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(payload),"r") as zf:
+        for item in manifest.get("files",[]):
+            rel=PurePosixPath(safe_path(item["path"]))
+            target=(root/Path(*rel.parts)).resolve()
+            if target!=root and root not in target.parents: fail("legacy extraction path escapes destination")
+            target.parent.mkdir(parents=True,exist_ok=True)
+            target.write_bytes(zf.read(item["path"]))
+            target.chmod(item.get("mode",0o644)&0o755)
+    print(f"Extracted {manifest['name']} to {root}")
+
 def main():
     p=argparse.ArgumentParser(prog="ypkg",description="Yumnei package builder")
     sub=p.add_subparsers(dest="command",required=True)
     b=sub.add_parser("build"); b.add_argument("config",nargs="?",type=Path,default=Path("ypkgconf.ypcf"))
     a=sub.add_parser("info"); a.add_argument("package",type=Path)
+    pack=sub.add_parser("pack"); pack.add_argument("directory",type=Path); pack.add_argument("-o","--output",required=True,type=Path)
+    for command in ("verify","inspect"):
+        item=sub.add_parser(command); item.add_argument("package",type=Path)
+    extract=sub.add_parser("extract"); extract.add_argument("package",type=Path); extract.add_argument("-C","--directory",required=True,type=Path)
     args=p.parse_args()
     try:
         if args.command=="build": build(args.config)
+        elif args.command=="pack": legacy_pack(args.directory,args.output)
+        elif args.command=="verify": legacy_verify(args.package)
+        elif args.command=="inspect":
+            manifest,_=legacy_read(args.package)
+            print(f"{manifest['name']} {manifest['version']}")
+            print(f"Architecture: {manifest.get('architecture','any')}")
+            print(f"Description: {manifest.get('description','')}")
+        elif args.command=="extract": legacy_extract(args.package,args.directory)
         else:
             raw=args.package.read_bytes()
             if len(raw)<HEADER.size: fail("truncated YPKG header")
