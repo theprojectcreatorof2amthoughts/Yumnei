@@ -7,6 +7,17 @@
 #define VGA_CELLS (VGA_WIDTH * VGA_HEIGHT)
 #define VGA_COLOR 0x0Au
 #define TAB_WIDTH 4u
+#define COM1 0x3F8u
+
+static void serial_init(void) {
+    outb(COM1+1u,0); outb(COM1+3u,0x80u); outb(COM1,3u);
+    outb(COM1+1u,0); outb(COM1+3u,3u); outb(COM1+2u,0xC7u); outb(COM1+4u,0x0Bu);
+}
+static void serial_putc(char c) {
+    for(uint32_t i=0;i<10000u;i++) {
+        if(inb(COM1+5u)&0x20u) { outb(COM1,(uint8_t)c); return; }
+    }
+}
 static uint16_t cursor_pos;
 static void update_cursor(void) {
     outb(0x3D4,0x0F); outb(0x3D5,(uint8_t)(cursor_pos&0xFFu));
@@ -22,6 +33,8 @@ void console_clear(void) {
     cursor_pos=0; update_cursor();
 }
 static void console_putc(char c) {
+    if(c=='\n') serial_putc('\r');
+    serial_putc(c);
     if(c=='\n') cursor_pos=(uint16_t)(cursor_pos+VGA_WIDTH-(cursor_pos%VGA_WIDTH));
     else if(c=='\r') cursor_pos=(uint16_t)(cursor_pos-(cursor_pos%VGA_WIDTH));
     else if(c=='\b') {
@@ -33,6 +46,6 @@ static void console_putc(char c) {
     while(cursor_pos>=VGA_CELLS) scroll_up();
     update_cursor();
 }
-void console_init(void) { console_clear(); }
+void console_init(void) { serial_init(); console_clear(); }
 void console_write_char(char c) { console_putc(c); }
 void console_write(const char *s) { while(s&&*s) console_putc(*s++); }
