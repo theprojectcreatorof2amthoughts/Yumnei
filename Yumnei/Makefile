@@ -1,9 +1,13 @@
 # Yumnei V2.1 is the only supported default build.
 BUILD_DIR = build
+PREFIX ?= /clang64
+BINDIR ?= $(PREFIX)/bin
+PYTHON ?= python3
+YPKG ?= tools/ypkg.py
 ROOTFS_DIR ?= build/rootfs
 YPKG_EXAMPLE = build/packages/hello-1.0.0.ypkg
 
-.PHONY: all v21 i686 x86_64 install-image disk-image run run-iso run-disk-image run-i686 x86_64-smoke x86_64-run clean rootfs package-example test-ypt test-edfl test-raex test
+.PHONY: all v21 i686 x86_64 install-image disk-image run run-iso run-disk-image run-i686 x86_64-smoke x86_64-run clean rootfs package-example test-ypt test-edfl test-raex ypkg ypkg-test ypkg-install ypkg-clean test
 
 all: v21
 v21: i686 x86_64
@@ -47,6 +51,21 @@ $(YPKG_EXAMPLE): packages/examples/hello/package.json packages/examples/hello/ex
 
 test-ypt:
 	python3 -m unittest discover -s tests -p 'test_ypt.py'
+
+# Host-side YPKG builder (CLANG64 by default; override PREFIX/BINDIR if needed).
+ypkg:
+	$(PYTHON) -m py_compile $(YPKG)
+
+ypkg-test:
+	$(PYTHON) -m unittest discover -s tests -p 'test_ypkg.py'
+
+ypkg-install: ypkg
+	install -d "$(BINDIR)"
+	install -m 755 $(YPKG) "$(BINDIR)/ypkg"
+	@echo "Installed host YPKG to $(BINDIR)/ypkg"
+
+ypkg-clean:
+	rm -rf tools/__pycache__ tests/__pycache__
 
 test-edfl:
 	$(MAKE) -C kernel/user/edfl test
