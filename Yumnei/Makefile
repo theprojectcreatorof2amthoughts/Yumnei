@@ -30,7 +30,17 @@ LIMINE_BIN = $(LIMINE_DIR)/limine
 LIMINE_BIOS_CD = $(LIMINE_DIR)/limine-bios-cd.bin
 LIMINE_UEFI_CD = $(LIMINE_DIR)/limine-uefi-cd.bin
 
-all: $(GENERATED_CAPPS) $(OUT)
+all: v21
+
+v21: install-image
+
+# The old 32-bit CAPP build is isolated from the V2.1 default.
+legacy: $(GENERATED_CAPPS) $(OUT)
+legacy-run:
+	$(MAKE) -f Makefile.x86_64-smoke run
+legacy-iso: $(ISO_IMAGE)
+legacy-disk-image:
+	$(MAKE) -f Makefile.x86_64-smoke disk
 
 $(GENERATED_CAPPS): $(PACKAGED_CAPPS) tools/embed_capps.sh
 	./tools/embed_capps.sh $@ $(PACKAGED_CAPPS)
@@ -78,7 +88,8 @@ $(ISO_IMAGE): $(OUT) ../iso/boot/limine/limine.conf limine-tools
 $(BOOT_DISK_IMAGE): $(OUT) ../iso/boot/grub/grub.cfg tools/create_boot_disk.py rootfs
 	python3 tools/create_boot_disk.py --overwrite --rootfs $(ROOTFS_DIR) $@ $(OUT) ../iso/boot/grub/grub.cfg
 
-install-image: $(ISO_IMAGE)
+install-image:
+	$(MAKE) -f Makefile.x86_64-smoke install-image
 
 disk-image: $(BOOT_DISK_IMAGE)
 
