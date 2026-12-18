@@ -16,7 +16,7 @@ int main(void)
     assert(yn_raex_require(&editor, YN_CAP_DEVICE_ADMIN) != 0);
 
     assert(yn_raex_derive(&editor, &limited, 1001, 1001, 0, YN_CAP_PACKAGE_INSTALL) == 0);
-    assert(yn_raex_require(&limited, YN_CAP_PACKAGE_INSTALL) != 0);
+    assert(yn_raex_require(&limited, YN_CAP_PACKAGE_INSTALL, YN_CAP_PACKAGE_INSTALL) != 0);
     assert(yn_raex_derive(&editor, &limited, 0, 0,
                           YN_CAP_PACKAGE_INSTALL) != 0);
     assert(yn_raex_derive(&editor, &limited, 1001, 1001,
