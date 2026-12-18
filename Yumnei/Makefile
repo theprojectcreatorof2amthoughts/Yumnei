@@ -83,7 +83,7 @@ install-image: $(ISO_IMAGE)
 disk-image: $(BOOT_DISK_IMAGE)
 
 run: $(OUT) $(HDD_IMAGE)
-	qemu-system-x86_64 -machine accel=tcg -serial stdio -display none -kernel $(OUT) \
+	qemu-system-x86_64 -machine accel=tcg -kernel $(OUT) \
 		-drive file=$(HDD_IMAGE),format=raw,if=ide,index=0
 
 run-iso: $(ISO_IMAGE) $(HDD_IMAGE)
