@@ -95,3 +95,33 @@ The ext2 root is mounted read-only in this milestone. The current `cfl`
 command places copied applications in a bounded RAM overlay mounted at
 `/exf`, so those copies do not survive reboot. Persistent ext2 file creation
 and atomic updates are not yet implemented.
+
+## Host-side PE and ELF conversion
+
+The repository also provides `tools/yex.py`, a host-side conversion and
+inspection utility:
+
+```sh
+python3 tools/yex.py convert input.elf -o output.yex
+python3 tools/yex.py convert input.exe -o output.yex
+python3 tools/yex.py verify output.yex
+python3 tools/yex.py info output.yex
+```
+
+This is a constrained image converter, not a Windows or Linux compatibility
+layer. It accepts only x86-64 ELF64 `ET_EXEC` images with load segments based
+at `0x40000000`, and x86-64 PE32+ images with that same preferred image base.
+The input must be freestanding and have no dynamic loader, imports, base
+relocations, TLS, or other unsupported runtime metadata. The entry code must
+already use the YEX v1 ABI (`int 0x80`, with YEX syscall numbers and registers)
+and must fit the current 1 MiB image and 64 KiB stack limits.
+
+Ordinary Linux binaries using the Linux syscall ABI and ordinary Windows
+programs using Win32 APIs are not compatible merely because their image can
+be parsed. The converter rejects common dynamic/import-dependent formats
+rather than emitting a misleading executable. It does not translate machine
+instructions, calling conventions, system calls, or library APIs.
+
+The converter currently runs on the development host; it is not yet an
+in-OS command. The in-OS `yex` shell application continues to provide
+`run`, `verify`, and `info` for installed YEX files.
