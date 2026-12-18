@@ -14,12 +14,13 @@ semantics while using their native input, output, and file APIs.
 
 ## Current implementation boundary
 
-The initial implementation is the shared editing engine and host-side tests.
+The current implementation includes the shared editing engine, a
+callback-driven terminal event loop, save/quit handling, and host-side tests.
 It is not yet a bootable terminal application: the current YEX v1 ABI exposes
 only process exit and console write, while EDFL also needs keyboard input,
-file open/read/write, and a way to report errors. Those interfaces must be
-implemented and enforced by the kernel before EDFL can be shipped as a native
-program.
+file open/read/write, and a terminal drawing adapter. Those interfaces must
+be implemented and enforced by the kernel before EDFL can be shipped as a
+native program.
 
 ## Planned terminal behavior
 
