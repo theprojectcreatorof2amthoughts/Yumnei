@@ -83,7 +83,7 @@ run: install-image
 
 run-disk: disk
 	qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -drive file=$(DISK_IMAGE),format=raw,if=ide,index=0 \
-		-boot c -serial stdio -display none
+		-boot c
 
 test:
 	$(MAKE) -C kernel/fs test
