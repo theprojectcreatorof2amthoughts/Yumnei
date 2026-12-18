@@ -56,9 +56,11 @@ jobs:
           time.sleep(0.2)
           try: monitor.recv(4096)
           except OSError: pass
+          keys = {' ': 'spc', '.': 'dot', '-': 'minus', '/': 'slash'}
           def type_line(line):
               for ch in line:
-                  monitor.sendall(('sendkey ' + ch.lower() + chr(10)).encode())
+                  key = keys.get(ch, ch.lower())
+                  monitor.sendall(('sendkey ' + key + chr(10)).encode())
                   time.sleep(0.12)
               monitor.sendall(('sendkey ret' + chr(10)).encode())
               time.sleep(0.35)
