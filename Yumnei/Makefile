@@ -1,7 +1,6 @@
 # Yumnei V2.1 is the only supported default build.
 BUILD_DIR = build
-PREFIX ?= /clang64
-BINDIR ?= $(PREFIX)/bin
+BINDIR ?= /bin
 PYTHON ?= python3
 YPKG ?= tools/ypkg.py
 ROOTFS_DIR ?= build/rootfs
