@@ -10,7 +10,7 @@ static void put64(uint8_t *p, uint64_t v) { for (unsigned i=0;i<8;i++) p[i]=(uin
 
 static void make_elf(uint8_t *b)
 {
-    memset(b, 0, 0x102);
+    memset(b, 0, 0x114);
     memcpy(b, "\177ELF", 4);
     b[4]=2; b[5]=1; b[6]=1;
     put16(b+16, 2); put16(b+18, 62); put32(b+20, 1);
@@ -24,7 +24,7 @@ static void make_elf(uint8_t *b)
 
 int main(void)
 {
-    uint8_t bytes[0x102];
+    uint8_t bytes[0x114];
     struct yn_elf64_image image;
     int interp, dynamic, tls;
     make_elf(bytes);
@@ -33,13 +33,15 @@ int main(void)
     assert(image.entry==0x400100 && image.segments[0].file_size==2);
     assert(!interp && !dynamic && !tls);
 
-    /* Dynamic/interpreter metadata is reported rather than misclassified
-       as a flat YEX-native image. */
-    put32(bytes+64, 3);
-    put64(bytes+72, 0x100); put64(bytes+96, 2);
-    bytes[0x101]=0;
+    /* Add PT_INTERP alongside the PT_LOAD; the parser reports the runtime
+       requirement rather than treating the image as a flat native blob. */
+    put16(bytes+56, 2);
+    put32(bytes+120, 3);
+    put64(bytes+128, 0x110);
+    put64(bytes+152, 4);
+    memcpy(bytes+0x110, "/ld", 4);
     assert(yn_elf64_parse(bytes, sizeof(bytes), &image, &interp, &dynamic, &tls)==0);
-    assert(interp==1);
+    assert(interp==1 && image.segment_count==1);
 
     bytes[4]=1;
     assert(yn_elf64_parse(bytes, sizeof(bytes), &image, &interp, &dynamic, &tls)!=0);
