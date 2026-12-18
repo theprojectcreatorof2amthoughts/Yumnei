@@ -66,7 +66,7 @@ def parse_config(path):
             frames.pop()
             active=frames[-1]["active"] if frames else True
 
-        m=re.fullmatch(r"!if\\s+(dir|otp)\\s*==\\s*0",line)
+        m=re.fullmatch(r"!if\s+(dir|otp)\s*==\s*0",line)
         if m:
             parent_active=active
             variable=m.group(1)
@@ -106,7 +106,7 @@ def parse_config(path):
         if not active:
             continue
 
-        m=re.fullmatch(r"\\$(usedir|outpt|pkgname|version|arch|description|depends)\\s+(.+?)(?:\\s+#\\w+#)?",line)
+        m=re.fullmatch(r"\$(usedir|outpt|pkgname|version|arch|description|depends)\s+(.+?)(?:\s+#\w+#)?",line)
         if m:
             key,val=m.groups(); val=unquote(val)
             key={"pkgname":"name","arch":"architecture"}.get(key,key)
@@ -119,11 +119,11 @@ def parse_config(path):
             if code: fail(f"{path}:{n}: configuration returned error {code}")
             continue
 
-        m=re.fullmatch(r"!cnvrt\\s+(.+?)\\s*->\\s*\\.yex",line)
+        m=re.fullmatch(r"!cnvrt\s+(.+?)\s*->\s*\.yex",line)
         if m:
             # YEX is machine code for Yumnei's ABI, not a renamed host executable.
             c.setdefault("conversions",[]).append(unquote(m.group(1))); continue
-        m=re.fullmatch(r"!pkgup\\s+(.+?)\\s*=>\\s*(.+)",line)
+        m=re.fullmatch(r"!pkgup\s+(.+?)\s*=>\s*(.+)",line)
         if m:
             c["rules"].append((m.group(1).strip(),unquote(m.group(2)))); continue
         if line.startswith("printf(") and line.endswith(")"):
