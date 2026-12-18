@@ -1,12 +1,8 @@
 #include "kernel/drivers/keyboard.h"
 #include "kernel/arch/io.h"
-#include "kernel/kernel/printk.h"
 #include "kernel/drivers/console.h"
-#include "kernel/irq/pic.h"
 #include "kernel/types.h"
 
-#define COM1_DATA 0x3F8u
-#define COM1_STATUS 0x3FDu
 #define PS2_DATA        0x60u
 #define PS2_STATUS      0x64u
 #define KEYBOARD_BUFFER_SIZE 128u
@@ -94,22 +90,6 @@ static bool ps2_enable_keyboard(void)
     return ps2_wait_input_empty();
 }
 
-static u32 keyboard_irq_save(void)
-{
-    u32 flags;
-    asm volatile("pushfl; popl %0; cli" : "=r"(flags) : : "memory");
-    return flags;
-}
-
-static void keyboard_irq_restore(u32 flags)
-{
-    if (flags & 0x200u) {
-        asm volatile("sti" : : : "memory");
-    } else {
-        asm volatile("cli" : : : "memory");
-    }
-}
-
 static int keyboard_dequeue(void)
 {
     if (keyboard_buffer_tail == keyboard_buffer_head) {
@@ -180,7 +160,7 @@ void keyboard_init(void)
     }
 
     if (!ps2_enable_keyboard()) {
-        printk("[keyboard] PS/2 controller unavailable; keyboard input disabled");
+        console_write("[keyboard] PS/2 controller unavailable; input may be unavailable.\\n");
         return;
     }
 }
@@ -220,7 +200,7 @@ void kernel_read_line(char *dest_buf, uint32_t max_len)
         
         // Terminals send \r (Carriage Return) on Enter. Handle it and move to next line.
         if (c == '\n' || c == '\r') {
-            console_write("\\n");
+            console_write_char(10);
             break;
         }
         
@@ -231,7 +211,9 @@ void kernel_read_line(char *dest_buf, uint32_t max_len)
                 dest_buf[length] = '\0';
                 
                 // Clear the character visually on the terminal screen
-                console_write("\\b \\b");
+                console_write_char(8);
+                console_write_char(32);
+                console_write_char(8);
             }
             continue;
         }
@@ -249,18 +231,17 @@ void kernel_read_line(char *dest_buf, uint32_t max_len)
 
 
 static int keyboard_poll_scancode(void) {
-    u8 status=inb(PS2_STATUS);
-    if((status&1u)==0) return -1;
-    u8 code=inb(PS2_DATA);
-    if(status&0x20u) return -1;
+    u8 status = inb(PS2_STATUS);
+    if ((status & 1u) == 0u) return -1;
+    u8 code = inb(PS2_DATA);
+    if (status & 0x20u) return -1;
     return ps2_translate_scancode(code);
 }
 int keyboard_poll_char(void) {
-    int c = keyboard_poll_scancode();
-    if (c >= 0) return c;
-    if (inb(COM1_STATUS) & 0x01u) return (unsigned char)inb(COM1_DATA);
-    return -1;
+    int queued = keyboard_dequeue();
+    if (queued >= 0) return queued;
+    return keyboard_poll_scancode();
 }
 char keyboard_getchar(void) {
-    for (;;) { int c = keyboard_poll_char(); if (c >= 0) return (char)c; asm volatile("pause"); }
+    for (;;) { int c = keyboard_poll_char(); if (c >= 0) return (char)c; __asm__ volatile("pause"); }
 }
