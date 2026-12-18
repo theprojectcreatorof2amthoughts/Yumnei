@@ -10,6 +10,8 @@
 #define ET_EXEC 2u
 #define ET_DYN 3u
 #define EM_X86_64 62u
+#define ELF_PF_MASK 7u
+#define ELF_INTERP_MAX 4096u
 
 struct elf64_ehdr {
     unsigned char ident[16];
@@ -75,10 +77,12 @@ int yn_elf64_parse(const void *bytes, size_t length,
             (const struct elf64_phdr *)((const unsigned char *)ph +
                                          (size_t)i * ELF_PHDR_SIZE);
         if (p->type == YN_ELF64_PT_INTERP) {
-            *has_interpreter = 1;
-            if (!p->filesz || !range_ok(p->offset, p->filesz, length) ||
+            if (*has_interpreter || !p->filesz ||
+                p->filesz > ELF_INTERP_MAX ||
+                !range_ok(p->offset, p->filesz, length) ||
                 raw[p->offset + p->filesz - 1u] != 0)
                 return -1;
+            *has_interpreter = 1;
             continue;
         }
         if (p->type == YN_ELF64_PT_DYNAMIC) {
@@ -97,6 +101,7 @@ int yn_elf64_parse(const void *bytes, size_t length,
             p->vaddr > UINT64_MAX - p->memsz ||
             !power_of_two_or_zero(p->align) ||
             (p->align > 1u && (p->vaddr % p->align) != (p->offset % p->align)) ||
+            (p->flags & ~ELF_PF_MASK) != 0 ||
             ((p->flags & (YN_ELF64_PF_W | YN_ELF64_PF_X)) ==
              (YN_ELF64_PF_W | YN_ELF64_PF_X)))
             return -1;
@@ -125,9 +130,8 @@ int yn_elf64_parse(const void *bytes, size_t length,
         !entry_executable)
         return -1;
 
-    /* Reject overlapping memory intervals: the loader must not silently
-       overwrite one segment with another. Page-level overlap is handled by
-       the mapper when it constructs shared boundary pages. */
+    /* Byte-overlapping PT_LOAD ranges are ambiguous to this loader. Page
+       sharing is permitted and must be handled by the eventual page mapper. */
     for (uint16_t i = 0; i < out->segment_count; ++i) {
         const struct yn_elf64_segment *a = &out->segments[i];
         uint64_t a_end = a->virtual_address + a->memory_size;
