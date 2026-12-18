@@ -4,6 +4,12 @@ on:
   push:
     paths:
       - "Yumnei/arch/x86_64/**"
+      - "Yumnei/kernel/apps/**"
+      - "Yumnei/kernel/drivers/**"
+      - "Yumnei/kernel/fs/vfs.*"
+      - "Yumnei/kernel/arch/**"
+      - "Yumnei/kernel/irq/**"
+      - "Yumnei/Makefile"
       - "Yumnei/kernel/fs/ext2.*"
       - "Yumnei/kernel/fs/tests/**"
       - "Yumnei/kernel/user/yex.*"
@@ -18,6 +24,12 @@ on:
   pull_request:
     paths:
       - "Yumnei/arch/x86_64/**"
+      - "Yumnei/kernel/apps/**"
+      - "Yumnei/kernel/drivers/**"
+      - "Yumnei/kernel/fs/vfs.*"
+      - "Yumnei/kernel/arch/**"
+      - "Yumnei/kernel/irq/**"
+      - "Yumnei/Makefile"
       - "Yumnei/Makefile.x86_64-smoke"
       - "Yumnei/linker64.ld"
       - "iso/boot/grub/grub.cfg"
@@ -31,7 +43,7 @@ jobs:
       - name: Install boot and emulator tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential grub-common grub-pc-bin xorriso mtools e2fsprogs qemu-system-x86
+          sudo apt-get install -y build-essential gcc-multilib libc6-dev-i386 clang lld grub-common grub-pc-bin xorriso mtools e2fsprogs qemu-system-x86
       - name: Test ext2 and YEX format parsers
         working-directory: Yumnei
         run: make -f Makefile.x86_64-smoke test
@@ -60,6 +72,10 @@ jobs:
           grep -q "Hello from Yumnei YEX!" qemu-smoke.log
           grep -q "cmdchk: process exited with status 0" qemu-smoke.log
           grep -q "/home/root" qemu-smoke.log
+
+      - name: Build the 32-bit kernel and matching shell
+        working-directory: Yumnei
+        run: make CC=gcc krnl.elf
 
       - name: Upload QEMU diagnostic log
         if: always()

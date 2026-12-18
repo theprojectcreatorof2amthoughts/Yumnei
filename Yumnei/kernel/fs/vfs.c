@@ -32,7 +32,7 @@ bool vfs_chdir(const char *path)
         shell_copy(current_dir, sizeof(current_dir), "HDD:/");
         return true;
     }
-    if (shell_streq_ci(path, "HDD:/APPS")) {
+    if (shell_streq_ci(path, "HDD:/APPS") || shell_streq_ci(path, "/exf")) {
         shell_copy(current_dir, sizeof(current_dir), "HDD:/APPS");
         return true;
     }
@@ -104,7 +104,7 @@ void vfs_list_dir(const char *path, void (*writer)(const char *line))
         write_hdd_root(writer);
         return;
     }
-    if (shell_streq_ci(path, "HDD:/APPS")) {
+    if (shell_streq_ci(path, "HDD:/APPS") || shell_streq_ci(path, "/exf")) {
         disk_store_list(writer);
         return;
     }
