@@ -83,7 +83,7 @@ jobs:
               monitor.sendall(('sendkey ret' + chr(10)).encode())
               time.sleep(0.35)
           time.sleep(3)
-          for command in ['ls', 'cat /etc/os-release', './test', 'pwd', 'whoami', 'uname', 'echo V2.1', 'help']:
+          for command in ['ls', 'cat /etc/os-release', 'yex verify /home/root/test.yex', 'yex info /home/root/test.yex', 'yex run /home/root/test.yex', './test', 'pwd', 'whoami', 'uname', 'echo V2.1', 'help']:
               type_line(command)
           time.sleep(1)
           monitor.close()
@@ -95,7 +95,9 @@ jobs:
           grep -q 'NAME=Yumnei' qemu-smoke.log
           grep -q 'test.yex' qemu-smoke.log
           grep -q 'Hello from Yumnei YEX!' qemu-smoke.log
-          grep -q 'exec: process exited with status 0' qemu-smoke.log
+          grep -q 'yex: process exited with status 0' qemu-smoke.log
+          grep -q 'YEX verified: /home/root/test.yex' qemu-smoke.log
+          grep -q 'Architecture: x86-64' qemu-smoke.log
           grep -q '/home/root' qemu-smoke.log
           grep -q 'Yumnei 2.1 x86_64' qemu-smoke.log
           ! grep -q 'cmdchk\|cfl <file>\|lsf <file>' qemu-smoke.log
