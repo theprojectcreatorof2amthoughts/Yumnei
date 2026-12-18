@@ -106,12 +106,12 @@ static void shell_execute(const char *argument, bool installed)
 
     int status = capp_exec(path, 1, (const char *const[]){ path });
     if (status != 0) {
-        console_write("cmdchk: program not found, invalid, or exited with status ");
-        char number[24];
-        shell_format_u64(number, sizeof(number), "", (u32)status);
-        console_write(number);
-        console_write("\n");
     }
+    console_write("cmdchk: process exited with status ");
+    char number[24];
+    shell_format_u64(number, sizeof(number), "", (u32)status);
+    console_write(number);
+    console_write("\n");
 }
 
 static void shell_install_copy(const char *source, const char *destination)
@@ -207,7 +207,7 @@ static void execute_line(const capp_context_t *ctx, int argc, const char **argv)
         if (!arg) sh_writeln(ctx, "Usage: lsf <file>");
         else shell_list_file(shell_resolve_path(arg));
     } else if (shell_streq_ci(argv[0], "whoami")) sh_writeln(ctx, "root");
-    else if (shell_streq_ci(argv[0], "uname")) sh_writeln(ctx, "Yumnei 1.2 x86");
+    else if (shell_streq_ci(argv[0], "uname")) sh_writeln(ctx, "Yumnei 2.1 x86");
     else if (shell_streq_ci(argv[0], "echo")) shell_echo(ctx, argv, argc);
     else if (shell_streq_ci(argv[0], "clear")) console_clear();
     else if (shell_streq_ci(argv[0], "exit")) sh_writeln(ctx, "The system shell cannot be exited.");
@@ -224,7 +224,7 @@ int shell_app_main(const capp_context_t *ctx)
     const char *argv[SHELL_MAX_ARGS];
 
     sh_writeln(ctx, "");
-    sh_writeln(ctx, "Yumnei V1.2");
+    sh_writeln(ctx, "Yumnei V2.1");
     sh_writeln(ctx, "Distributed by YNU Systems");
     sh_writeln(ctx, "Native x86 shell. Type help.");
     for (;;) {
