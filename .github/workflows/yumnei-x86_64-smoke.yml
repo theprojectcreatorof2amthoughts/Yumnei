@@ -76,9 +76,9 @@ jobs:
           def type_line(line):
               for ch in line:
                   key = keys.get(ch, ch.lower())
-                  monitor.sendall(('sendkey ' + key + '\\n').encode())
+                  monitor.sendall(('sendkey ' + key + chr(10)).encode())
                   time.sleep(0.04)
-              monitor.sendall(b'sendkey ret\\n')
+              monitor.sendall(('sendkey ret' + chr(10)).encode())
               time.sleep(0.35)
           time.sleep(3)
           for command in ['ls', 'cat /etc/os-release', './test', 'pwd', 'whoami', 'uname', 'echo V2.1', 'help']:
