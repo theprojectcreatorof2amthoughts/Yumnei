@@ -54,19 +54,74 @@ This emits a native x86-64 YEX program that writes a greeting and exits. It
 is a fixture generator, not a compiler. A compiler targeting YEX must emit
 the header above and the syscall ABI.
 
-## Run from the shell
+## The `yex` application
+
+The x86-64 shell provides the `yex` command as the native YEX launcher:
 
 ```text
-root$user: ls
-test.yex
-root$user: cfl test.yex /exf
-root$user: cmdchk test
-/exf/test.yex
-Hello from Yumnei YEX!
-root$user:
+root$user: yex help
+YEX - Yumnei Executable launcher
+Usage:
+  yex run <file>       execute a .yex program
+  yex verify <file>    validate a .yex executable
+  yex info <file>      show executable metadata
 ```
 
-The current `cfl` implementation places the copied executable in a bounded
-RAM overlay mounted at `/exf`. The ext2 root itself is mounted read-only in
-this milestone, so overlay copies do not survive reboot. Persistent ext2
-file creation and atomic updates are not yet implemented.
+A file path may be absolute or relative to the current directory. The
+`.yex` extension is added when it is omitted.
+
+```text
+root$user: yex verify /home/root/test.yex
+YEX verified: /home/root/test.yex
+root$user: yex info /home/root/test.yex
+File: /home/root/test.yex
+Format: YEX v1
+Architecture: x86-64
+...
+root$user: yex run /home/root/test.yex
+Starting /home/root/test.yex
+Hello from Yumnei YEX!
+yex: process exited with status 0
+```
+
+The older `./program` shell form remains available and delegates to
+`yex run`. The launcher validates the YEX header before execution; the
+runtime then enforces its current image and stack limits.
+
+YEX v1 execution is currently x86-64 only. The i686 build does not yet have
+the user-mode execution environment required to launch YEX programs.
+
+The ext2 root is mounted read-only in this milestone. The current `cfl`
+command places copied applications in a bounded RAM overlay mounted at
+`/exf`, so those copies do not survive reboot. Persistent ext2 file creation
+and atomic updates are not yet implemented.
+
+## Host-side PE and ELF conversion
+
+The repository also provides `tools/yex.py`, a host-side conversion and
+inspection utility:
+
+```sh
+python3 tools/yex.py convert input.elf -o output.yex
+python3 tools/yex.py convert input.exe -o output.yex
+python3 tools/yex.py verify output.yex
+python3 tools/yex.py info output.yex
+```
+
+This is a constrained image converter, not a Windows or Linux compatibility
+layer. It accepts only x86-64 ELF64 `ET_EXEC` images with load segments based
+at `0x40000000`, and x86-64 PE32+ images with that same preferred image base.
+The input must be freestanding and have no dynamic loader, imports, base
+relocations, TLS, or other unsupported runtime metadata. The entry code must
+already use the YEX v1 ABI (`int 0x80`, with YEX syscall numbers and registers)
+and must fit the current 1 MiB image and 64 KiB stack limits.
+
+Ordinary Linux binaries using the Linux syscall ABI and ordinary Windows
+programs using Win32 APIs are not compatible merely because their image can
+be parsed. The converter rejects common dynamic/import-dependent formats
+rather than emitting a misleading executable. It does not translate machine
+instructions, calling conventions, system calls, or library APIs.
+
+The converter currently runs on the development host; it is not yet an
+in-OS command. The in-OS `yex` shell application continues to provide
+`run`, `verify`, and `info` for installed YEX files.

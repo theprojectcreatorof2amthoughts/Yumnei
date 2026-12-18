@@ -116,55 +116,112 @@ static int has_suffix(const char *name,const char *suffix){
     size_t a=strlen(name),b=strlen(suffix);if(a<b)return 0;
     name+=a-b;for(size_t i=0;i<b;i++){char x=name[i],y=suffix[i];if(x>='A'&&x<='Z')x=(char)(x+32);if(y>='A'&&y<='Z')y=(char)(y+32);if(x!=y)return 0;}return 1;
 }
-static int safe_executable_name(const char *name){
-    if(!name||!*name||strlen(name)>96u)return 0;
-    for(const char *p=name;*p;p++)if(*p=='/'||*p=='\\'||*p==':'||*p==' '||*p=='\t')return 0;
-    return 1;
-}
 static int tokenize(char *line,char **argv){
     int argc=0;char *p=line;
     while(*p&&argc<(int)SHELL_ARGS){while(*p==' '||*p=='\t')*p++=0;if(!*p)break;argv[argc++]=p;while(*p&&*p!=' '&&*p!='\t')p++;if(*p)*p++=0;}
     return argc;
 }
+static int yex_load(const char *argument, char *filename, size_t filename_capacity,
+                     size_t *size_out, struct yn_yex_image *image)
+{
+    if (!argument || !*argument || strlen(argument) >= filename_capacity - 5u)
+        return -1;
+    size_t length = strlen(argument);
+    memcpy(filename, argument, length + 1u);
+    if (!has_suffix(filename, ".yex")) {
+        memcpy(filename + length, ".yex", 5u);
+    }
+    if (yn_rootfs_read(filename, yex_file, sizeof(yex_file), size_out) != 0)
+        return -2;
+    if (yn_yex_validate(yex_file, *size_out, image) != 0)
+        return -3;
+    return 0;
+}
+
+static void yex_usage(void)
+{
+    console_write("YEX - Yumnei Executable launcher\n");
+    console_write("Usage:\n");
+    console_write("  yex run <file>       execute a .yex program\n");
+    console_write("  yex verify <file>    validate a .yex executable\n");
+    console_write("  yex info <file>      show executable metadata\n");
+}
+
+static void yex_command(int argc, char **argv)
+{
+    if (argc == 1 || (argc == 2 && string_equal_ci(argv[1], "help") == 0)) {
+        yex_usage();
+        return;
+    }
+    const char *operation = "run";
+    const char *path = argv[1];
+    if (argc == 3 && (string_equal_ci(argv[1], "run") == 0 ||
+                      string_equal_ci(argv[1], "verify") == 0 ||
+                      string_equal_ci(argv[1], "info") == 0)) {
+        operation = argv[1];
+        path = argv[2];
+    } else if (argc != 2) {
+        yex_usage();
+        return;
+    }
+
+    char filename[160];
+    size_t size = 0;
+    struct yn_yex_image image;
+    int loaded = yex_load(path, filename, sizeof(filename), &size, &image);
+    if (loaded == -2) {
+        console_write("yex: file not found or too large: ");
+        console_write(path);
+        console_write("\n");
+        return;
+    }
+    if (loaded != 0) {
+        console_write("yex: invalid or unsupported YEX v1 executable\n");
+        return;
+    }
+
+    if (string_equal_ci(operation, "verify") == 0) {
+        console_write("YEX verified: ");
+        console_write(filename);
+        console_write("\n");
+        return;
+    }
+    if (string_equal_ci(operation, "info") == 0) {
+        const struct yn_yex_header *h = image.header;
+        console_write("File: "); console_write(filename); console_write("\n");
+        console_write("Format: YEX v"); console_u32(h->version); console_write("\n");
+        console_write("Architecture: x86-64\n");
+        console_write("File size: "); console_u32((uint32_t)h->file_size); console_write(" bytes\n");
+        console_write("Code size: "); console_u32((uint32_t)h->code_size); console_write(" bytes\n");
+        console_write("Data size: "); console_u32((uint32_t)h->data_size); console_write(" bytes\n");
+        console_write("Entry offset: "); console_u32((uint32_t)h->entry_offset); console_write("\n");
+        console_write("BSS size: "); console_u32(h->bss_size); console_write(" bytes\n");
+        console_write("Stack size: "); console_u32(h->stack_size); console_write(" bytes\n");
+        return;
+    }
+
+    const struct yn_yex_header *header = image.header;
+    uint64_t memory_size = header->code_size + header->data_size + header->bss_size;
+    if (memory_size > 1024u * 1024u || header->stack_size > 64u * 1024u) {
+        console_write("yex: executable exceeds the current runtime image or stack limit\n");
+        return;
+    }
+
+    console_write("Starting "); console_write(filename); console_write("\n");
+    int status = yn_yex_execute(yex_file, size);
+    console_write("yex: process exited with status ");
+    console_u32((uint32_t)status);
+    console_write("\n");
+}
+
 static void shell_execute(const char *argument)
 {
     if (!argument || strncmp(argument, "./", 2) != 0) {
         console_write("exec: only local ./program execution is supported.\n");
         return;
     }
-    argument += 2;
-    if (!safe_executable_name(argument)) {
-        console_write("exec: use a simple program name.\n");
-        return;
-    }
-    char filename[112];
-    size_t length = strlen(argument);
-    if (has_suffix(argument, ".yex")) {
-        if (length >= sizeof(filename)) { console_write("exec: name too long.\n"); return; }
-        memcpy(filename, argument, length + 1u);
-    } else {
-        if (length + 5u > sizeof(filename)) { console_write("exec: name too long.\n"); return; }
-        memcpy(filename, argument, length);
-        memcpy(filename + length, ".yex", 5u);
-    }
-    size_t size = 0;
-    if (yn_rootfs_read(filename, yex_file, sizeof(yex_file), &size) != 0) {
-        console_write("exec: executable not found: ");
-        console_write(filename);
-        console_write("\n");
-        return;
-    }
-    struct yn_yex_image image;
-    if (yn_yex_validate(yex_file, size, &image) != 0) {
-        console_write("exec: invalid or unsupported YEX v1 executable\n");
-        return;
-    }
-    console_write(filename);
-    console_write("\n");
-    int status = yn_yex_execute(yex_file, size);
-    console_write("exec: process exited with status ");
-    console_u32((uint32_t)status);
-    console_write("\n");
+    char *args[] = { "yex", "run", (char *)(argument + 2) };
+    yex_command(3, args);
 }
 
 static void shell_help(void){
@@ -173,6 +230,7 @@ static void shell_help(void){
     console_write("  cd <path>             change directory\n");
     console_write("  pwd                   print current directory\n");
     console_write("  cat <file>            print a text file\n");
+    console_write("  yex [run|verify|info] <file>  manage native YEX programs\n");
     console_write("  ./<program>           execute a local YEX program\n");
     console_write("  whoami, uname         show session and system identity\n");
     console_write("  echo                  print text\n");
@@ -234,6 +292,8 @@ static void shell_loop(void)
         } else if (!string_equal_ci(argv[0], "cat")) {
             if (argc != 2) console_write("Usage: cat <file>\n");
             else shell_cat(argv[1]);
+        } else if (!string_equal_ci(argv[0], "yex")) {
+            yex_command(argc, argv);
         } else if (!string_equal_ci(argv[0], "whoami")) {
             console_write("root\n");
         } else if (!string_equal_ci(argv[0], "uname")) {
