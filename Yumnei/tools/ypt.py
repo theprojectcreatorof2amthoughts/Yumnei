@@ -269,8 +269,7 @@ def cmd_pack(args: argparse.Namespace) -> None:
         "dependencies": metadata.get("dependencies", []),
         "files": sorted(records, key=lambda x: x["path"]),
     }
-    if not manifest["name"] or not manifest["version"]:
-        fail("package.json requires name and version")
+    read_manifest(json.dumps(manifest, sort_keys=True).encode("utf-8"))
     output = args.output or Path(f'{manifest["name"]}-{manifest["version"]}.ypkg')
     output.parent.mkdir(parents=True, exist_ok=True)
     import io
