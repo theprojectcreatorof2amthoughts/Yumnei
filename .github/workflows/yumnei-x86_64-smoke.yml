@@ -3,7 +3,15 @@ name: Yumnei x86-64 bootstrap
 on:
   push:
     paths:
+      - "README.md"
+      - "Yumnei/docs/**"
       - "Yumnei/arch/x86_64/**"
+      - "Yumnei/kernel/apps/**"
+      - "Yumnei/kernel/drivers/**"
+      - "Yumnei/kernel/fs/vfs.*"
+      - "Yumnei/kernel/arch/**"
+      - "Yumnei/kernel/irq/**"
+      - "Yumnei/Makefile"
       - "Yumnei/kernel/fs/ext2.*"
       - "Yumnei/kernel/fs/tests/**"
       - "Yumnei/kernel/user/yex.*"
@@ -18,6 +26,12 @@ on:
   pull_request:
     paths:
       - "Yumnei/arch/x86_64/**"
+      - "Yumnei/kernel/apps/**"
+      - "Yumnei/kernel/drivers/**"
+      - "Yumnei/kernel/fs/vfs.*"
+      - "Yumnei/kernel/arch/**"
+      - "Yumnei/kernel/irq/**"
+      - "Yumnei/Makefile"
       - "Yumnei/Makefile.x86_64-smoke"
       - "Yumnei/linker64.ld"
       - "iso/boot/grub/grub.cfg"
@@ -31,36 +45,60 @@ jobs:
       - name: Install boot and emulator tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential grub-common grub-pc-bin xorriso mtools e2fsprogs qemu-system-x86
+          sudo apt-get install -y build-essential clang lld grub-common grub-pc-bin xorriso mtools e2fsprogs qemu-system-x86
       - name: Test ext2 and YEX format parsers
         working-directory: Yumnei
         run: make -f Makefile.x86_64-smoke test
       - name: Build Multiboot2 x86-64 kernel
         working-directory: Yumnei
-        run: make -f Makefile.x86_64-smoke check
-      - name: Boot root filesystem and execute a YEX program in QEMU
+        run: make x86_64-smoke
+      - name: Boot V2.1 and exercise VGA/PS2 shell through QEMU
         working-directory: Yumnei
         shell: bash
         run: |
-          make -f Makefile.x86_64-smoke install-image
-          set +e
-          (sleep 2; printf 'ls\nlsf /etc/os-release\n./test\ncfl test.yex /exf\ncmdchk test\ncd -|\npwd\n') | timeout 25s qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -cdrom yumnei.iso -drive file=yumnei-hdd.img,format=raw,if=ide,index=0 -boot d -serial stdio -display none > qemu-smoke.log 2>&1
-          status=$?
-          set -e
-          if [ "$status" -ne 124 ] && [ "$status" -ne 0 ]; then
-            cat qemu-smoke.log
-            echo "QEMU exited unexpectedly (status $status)" >&2
-            exit 1
-          fi
+          make install-image
+          rm -f qemu-monitor.sock qemu-smoke.log
+          qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -cdrom yumnei.iso -drive file=yumnei-hdd.img,format=raw,if=ide,index=0 -boot d -serial file:qemu-smoke.log -monitor unix:qemu-monitor.sock,server,nowait -display none &
+          qemu_pid=$!
+          cleanup() { kill "$qemu_pid" 2>/dev/null || true; wait "$qemu_pid" 2>/dev/null || true; }
+          trap cleanup EXIT
+          python3 - <<'PY'
+          import os, socket, time
+          deadline = time.time() + 15
+          while not os.path.exists('qemu-monitor.sock') and time.time() < deadline:
+              time.sleep(0.1)
+          if not os.path.exists('qemu-monitor.sock'):
+              raise SystemExit('QEMU monitor socket did not appear')
+          monitor = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          monitor.connect('qemu-monitor.sock')
+          time.sleep(0.2)
+          try: monitor.recv(4096)
+          except OSError: pass
+          keys = {' ': 'spc', '/': 'slash', '.': 'dot', '-': 'minus'}
+          def type_line(line):
+              for ch in line:
+                  key = keys.get(ch, ch.lower())
+                  monitor.sendall(('sendkey ' + key + chr(10)).encode())
+                  time.sleep(0.12)
+              monitor.sendall(('sendkey ret' + chr(10)).encode())
+              time.sleep(0.35)
+          time.sleep(3)
+          for command in ['ls', 'cat /etc/os-release', './test', 'pwd', 'whoami', 'uname', 'echo V2.1', 'help']:
+              type_line(command)
+          time.sleep(1)
+          monitor.close()
+          PY
+          sleep 1
           cat qemu-smoke.log
-          grep -q "Yumnei: mounted ext2 root" qemu-smoke.log
-          grep -q "1  NAME=Yumnei" qemu-smoke.log
-          grep -q "test.yex" qemu-smoke.log
-          grep -q "cfl: copied test.yex -> /exf" qemu-smoke.log
-          grep -q "Hello from Yumnei YEX!" qemu-smoke.log
-          grep -q "cmdchk: process exited with status 0" qemu-smoke.log
-          grep -q "/home/root" qemu-smoke.log
-
+          grep -q 'Yumnei V2.1' qemu-smoke.log
+          grep -q 'Yumnei: mounted ext2 root' qemu-smoke.log
+          grep -q 'NAME=Yumnei' qemu-smoke.log
+          grep -q 'test.yex' qemu-smoke.log
+          grep -q 'Hello from Yumnei YEX!' qemu-smoke.log
+          grep -q 'exec: process exited with status 0' qemu-smoke.log
+          grep -q '/home/root' qemu-smoke.log
+          grep -q 'Yumnei 2.1 x86_64' qemu-smoke.log
+          ! grep -q 'cmdchk\|cfl <file>\|lsf <file>' qemu-smoke.log
       - name: Upload QEMU diagnostic log
         if: always()
         uses: actions/upload-artifact@v4

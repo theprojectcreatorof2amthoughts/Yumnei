@@ -1,2 +1,0 @@
-#!/usr/bin/env bash
-exec "/c/Users/samah/Downloads/e2fsprogs-1.47.4-1-x86_64-windows.exe/e2fsprogs-1.47.4-1-x86_64-windows.exe" --unpin-program=mke2fs "$@"

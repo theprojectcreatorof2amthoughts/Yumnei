@@ -1,22 +1,16 @@
 #include "kernel/drivers/keyboard.h"
 #include "kernel/arch/io.h"
-#include "kernel/kernel/printk.h"
-#include "kernel/irq/pic.h"
+#include "kernel/drivers/console.h"
 #include "kernel/types.h"
 
-#define COM1_BASE       0x3F8u
-#define COM1_DATA       (COM1_BASE + 0u)
-#define COM1_STATUS     (COM1_BASE + 5u)
-
-#define UART_LSR_DATA   0x01u
-#define UART_LSR_THRE   0x20u
 #define PS2_DATA        0x60u
 #define PS2_STATUS      0x64u
 #define KEYBOARD_BUFFER_SIZE 128u
 
-static bool shift_pressed;
+static u8 shift_state;
 static bool caps_lock;
 static bool extended_scancode;
+static u8 pause_bytes_remaining;
 static volatile char keyboard_buffer[KEYBOARD_BUFFER_SIZE];
 static volatile u32 keyboard_buffer_head;
 static volatile u32 keyboard_buffer_tail;
@@ -47,24 +41,6 @@ static const char shifted_scancode_map[128] = {
     [0x29] = '~', [0x2B] = '|', [0x33] = '<', [0x34] = '>',
     [0x35] = '?',
 };
-
-static int serial_data_ready(void)
-{
-    return (inb(COM1_STATUS) & UART_LSR_DATA) != 0;
-}
-
-static int serial_transmit_ready(void)
-{
-    return (inb(COM1_STATUS) & UART_LSR_THRE) != 0;
-}
-
-static void serial_put_char(char c)
-{
-    while (!serial_transmit_ready()) {
-        asm volatile("pause");
-    }
-    outb(COM1_DATA, (uint8_t)c);
-}
 
 static bool ps2_wait_input_empty(void)
 {
@@ -98,7 +74,7 @@ static bool ps2_enable_keyboard(void)
         return false;
     }
     u8 controller_config = inb(PS2_DATA);
-    controller_config = (u8)((controller_config & (u8)~0x10u) | 0x01u);
+    controller_config = (u8)(controller_config & (u8)~0x11u);
 
     if (!ps2_wait_input_empty()) {
         return false;
@@ -113,22 +89,6 @@ static bool ps2_enable_keyboard(void)
     }
     outb(PS2_STATUS, 0xAEu);
     return ps2_wait_input_empty();
-}
-
-static u32 keyboard_irq_save(void)
-{
-    u32 flags;
-    asm volatile("pushfl; popl %0; cli" : "=r"(flags) : : "memory");
-    return flags;
-}
-
-static void keyboard_irq_restore(u32 flags)
-{
-    if (flags & 0x200u) {
-        asm volatile("sti" : : : "memory");
-    } else {
-        asm volatile("cli" : : : "memory");
-    }
 }
 
 static int keyboard_dequeue(void)
@@ -153,46 +113,31 @@ static void keyboard_enqueue(char c)
 
 static int ps2_translate_scancode(u8 scancode)
 {
-    if (scancode == 0xE0u || scancode == 0xE1u) {
-        extended_scancode = true;
-        return -1;
-    }
-    if (extended_scancode) {
-        extended_scancode = false;
-        return -1;
-    }
-    if (scancode == 0x2Au || scancode == 0x36u) {
-        shift_pressed = true;
-        return -1;
-    }
-    if (scancode == 0xAAu || scancode == 0xB6u) {
-        shift_pressed = false;
-        return -1;
-    }
-    if (scancode == 0x3Au) {
-        caps_lock = !caps_lock;
-        return -1;
-    }
-    if (scancode & 0x80u) {
-        return -1;
-    }
-
+    if (pause_bytes_remaining) { --pause_bytes_remaining; return -1; }
+    if (scancode == 0xE1u) { pause_bytes_remaining = 5u; extended_scancode = false; return -1; }
+    if (scancode == 0xE0u) { extended_scancode = true; return -1; }
+    if (extended_scancode) { extended_scancode = false; return -1; }
+    if (scancode == 0x2Au) { shift_state |= 1u; return -1; }
+    if (scancode == 0x36u) { shift_state |= 2u; return -1; }
+    if (scancode == 0xAAu) { shift_state &= (u8)~1u; return -1; }
+    if (scancode == 0xB6u) { shift_state &= (u8)~2u; return -1; }
+    if (scancode == 0x3Au) { caps_lock = !caps_lock; return -1; }
+    if (scancode & 0x80u) return -1;
     char c = scancode_map[scancode];
-    if (c >= 'a' && c <= 'z') {
-        if (shift_pressed != caps_lock) {
-            c = (char)(c - ('a' - 'A'));
-        }
-    } else if (shift_pressed && shifted_scancode_map[scancode]) {
+    bool shifted = shift_state != 0u;
+    if ((u8)c >= 97u && (u8)c <= 122u) {
+        if (shifted != caps_lock) c = (char)(c - 32);
+    } else if (shifted && shifted_scancode_map[scancode]) {
         c = shifted_scancode_map[scancode];
     }
     return c ? (unsigned char)c : -1;
 }
-
 void keyboard_init(void)
 {
-    shift_pressed = false;
+    shift_state = 0;
     caps_lock = false;
     extended_scancode = false;
+    pause_bytes_remaining = 0;
     keyboard_buffer_head = 0;
     keyboard_buffer_tail = 0;
 
@@ -201,10 +146,9 @@ void keyboard_init(void)
     }
 
     if (!ps2_enable_keyboard()) {
-        printk("[keyboard] PS/2 controller unavailable; serial input remains enabled");
+        console_write("[keyboard] PS/2 controller unavailable; input may be unavailable.\n");
         return;
     }
-    pic_unmask(1);
 }
 
 void keyboard_irq_handler(void)
@@ -242,8 +186,7 @@ void kernel_read_line(char *dest_buf, uint32_t max_len)
         
         // Terminals send \r (Carriage Return) on Enter. Handle it and move to next line.
         if (c == '\n' || c == '\r') {
-            serial_put_char('\r');
-            serial_put_char('\n');
+            console_write_char(10);
             break;
         }
         
@@ -254,16 +197,16 @@ void kernel_read_line(char *dest_buf, uint32_t max_len)
                 dest_buf[length] = '\0';
                 
                 // Clear the character visually on the terminal screen
-                serial_put_char('\b');
-                serial_put_char(' ');
-                serial_put_char('\b');
+                console_write_char(8);
+                console_write_char(32);
+                console_write_char(8);
             }
             continue;
         }
         
         // Accept printable characters
         if ((c >= ' ' || c == '\t') && length < max_len - 1u) {
-            serial_put_char(c); // ECHO: Print it immediately as they type!
+            console_write_char(c);
             dest_buf[length++] = c;
             dest_buf[length] = '\0';
         }
@@ -272,34 +215,19 @@ void kernel_read_line(char *dest_buf, uint32_t max_len)
     dest_buf[length] = '\0';
 }
 
-int keyboard_poll_char(void)
-{
-    u32 flags = keyboard_irq_save();
-    int c = keyboard_dequeue();
-    keyboard_irq_restore(flags);
-    if (c >= 0) {
-        return c;
-    }
 
-    if (serial_data_ready()) {
-        return (unsigned char)inb(COM1_DATA);
-    }
-    return -1;
+static int keyboard_poll_scancode(void) {
+    u8 status = inb(PS2_STATUS);
+    if ((status & 1u) == 0u) return -1;
+    u8 code = inb(PS2_DATA);
+    if (status & 0x20u) return -1;
+    return ps2_translate_scancode(code);
 }
-
-char keyboard_getchar(void)
-{
-    u32 flags = keyboard_irq_save();
-    for (;;) {
-        int c = keyboard_dequeue();
-        if (c < 0 && serial_data_ready()) {
-            c = (unsigned char)inb(COM1_DATA);
-        }
-        if (c >= 0) {
-            keyboard_irq_restore(flags);
-            return (char)c;
-        }
-
-        asm volatile("sti; hlt; cli" : : : "memory");
-    }
+int keyboard_poll_char(void) {
+    int queued = keyboard_dequeue();
+    if (queued >= 0) return queued;
+    return keyboard_poll_scancode();
+}
+char keyboard_getchar(void) {
+    for (;;) { int c = keyboard_poll_char(); if (c >= 0) return (char)c; __asm__ volatile("pause"); }
 }

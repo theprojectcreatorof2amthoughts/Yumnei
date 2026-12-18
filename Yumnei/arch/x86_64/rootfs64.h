@@ -5,7 +5,6 @@
 typedef int (*yn_rootfs_visit_fn)(void *context,const char *name,uint32_t size);
 int yn_rootfs_init(void);
 int yn_rootfs_read(const char *path,void *buffer,size_t capacity,size_t *size_out);
-int yn_rootfs_copy_to_exf(const char *source,const char *destination_directory);
 int yn_rootfs_list(const char *path,yn_rootfs_visit_fn visit,void *context);
 const char *yn_rootfs_cwd(void);
 int yn_rootfs_chdir(const char *path);

@@ -11,3 +11,4 @@ APPCOMPILEFOLDER/
 /Yumnei/appcompiler/*.builder
 /tools/limine/
 /tools/limine-binary.tar.gz
+/Yumnei/.tools/bin/mke2fs
