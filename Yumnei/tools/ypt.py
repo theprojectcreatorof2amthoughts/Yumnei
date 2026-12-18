@@ -124,12 +124,8 @@ def read_package(archive: Path) -> tuple[dict, dict[str, tuple[bytes, int]]]:
                     arc = str(safe_relative(item.get("archive_path", "")))
                     dest = str(safe_relative(item.get("install_path", "")))
                     parts = PurePosixPath(arc).parts
-                    if len(parts) != 2:
-                        fail(f"invalid YPKG payload location: {arc}")
-                    if parts[0] == "exp":
+                    if parts[0] == "exp" and len(parts) == 2:
                         required_dest = "exf/" + parts[1]
-                    elif parts[0] == "ext" and len(parts) == 2:
-                        fail(f"invalid YPKG extension payload location: {arc}")
                     elif parts[0] == "ext":
                         if parts[1] == "yinclude" and len(parts) == 3:
                             required_dest = "ess/yinclude/" + parts[2]
