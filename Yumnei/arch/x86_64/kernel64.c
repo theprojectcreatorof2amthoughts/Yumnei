@@ -110,9 +110,9 @@ static int string_equal_ci(const char *a,const char *b)
         char x=*a++, y=*b++;
         if (x>='A'&&x<='Z') x=(char)(x+('a'-'A'));
         if (y>='A'&&y<='Z') y=(char)(y+('a'-'A'));
-        if (x!=y) return 0;
+        if (x!=y) return 1;
     }
-    return *a==*b;
+    return *a==*b ? 0 : 1;
 }
 static uint32_t read_le32(const uint8_t *p){
     return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);
