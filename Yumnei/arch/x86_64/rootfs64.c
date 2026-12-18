@@ -35,7 +35,6 @@ static int normalize(const char *input,char *out,size_t cap){
     for(size_t i=0;i<count;i++){size_t n=strlen(parts[i]);if(used+n+(i+1<count?1:0)>=cap)return -1;memcpy(out+used,parts[i],n);used+=n;if(i+1<count)out[used++]='/';}
     out[used]=0;return 0;
 }
-static const char *basename_of(const char *path){const char *n=path;for(const char *p=path;*p;p++)if(*p=='/')n=p+1;return n;}
 int yn_rootfs_init(void){
     mounted=0;
     if(yn_ata64_init()!=0)return -1;
