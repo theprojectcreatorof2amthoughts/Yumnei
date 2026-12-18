@@ -1,6 +1,6 @@
 #include <stdint.h>
 #include <stddef.h>
-#include "../..//kernel/drivers/console.h"
+#include "../../kernel/drivers/console.h"
 #include "../../kernel/drivers/keyboard.h"
 
 #define MB2_BOOT_MAGIC 0x36d76289u
