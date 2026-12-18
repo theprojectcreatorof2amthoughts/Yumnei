@@ -19,7 +19,7 @@ int yn_raex_init_root(struct yn_raex_subject *subject);
 int yn_raex_derive(const struct yn_raex_subject *parent,
                    struct yn_raex_subject *child,
                    uint32_t uid, uint32_t gid,
-                   uint64_t requested_capabilities);
+                   uint64_t effective_capabilities,\n                   uint64_t permitted_capabilities);
 
 /* Drop authority permanently from this subject. */
 int yn_raex_drop(struct yn_raex_subject *subject, uint64_t capabilities);
