@@ -107,7 +107,14 @@ def read_package(archive: Path) -> tuple[dict, dict[str, tuple[bytes, int]]]:
             fail("invalid YPKG container header or integrity digest")
         try:
             with tarfile.open(fileobj=io.BytesIO(payload_bytes), mode="r:gz") as tar:
-                members = {m.name: m for m in tar.getmembers() if m.isfile()}
+                member_list = tar.getmembers()
+                members = {}
+                for member in member_list:
+                    if not member.isfile():
+                        fail(f"unsupported YPKG archive entry type: {member.name}")
+                    if member.name in members:
+                        fail(f"duplicate YPKG archive entry: {member.name}")
+                    members[member.name] = member
                 if MANIFEST not in members:
                     fail(f"{archive}: missing ypkgmft.ymft")
                 stream = tar.extractfile(members[MANIFEST])
@@ -118,7 +125,9 @@ def read_package(archive: Path) -> tuple[dict, dict[str, tuple[bytes, int]]]:
                     fail("unsupported YPKG manifest")
                 payload = {}
                 expected = {MANIFEST}
-                for item in manifest.get("files", []):
+                if not isinstance(manifest.get("files"), list) or not manifest["files"]:
+                    fail("YPKG manifest files must be a non-empty array")
+                for item in manifest["files"]:
                     if not isinstance(item, dict):
                         fail("invalid YPKG file record")
                     arc = str(safe_relative(item.get("archive_path", "")))
@@ -137,6 +146,8 @@ def read_package(archive: Path) -> tuple[dict, dict[str, tuple[bytes, int]]]:
                         fail(f"unsupported YPKG payload directory: {arc}")
                     if dest != required_dest:
                         fail(f"manifest destination does not match payload location: {arc}")
+                    if arc in expected:
+                        fail(f"duplicate YPKG manifest path: {arc}")
                     expected.add(arc)
                     member = members.get(arc)
                     if member is None:
