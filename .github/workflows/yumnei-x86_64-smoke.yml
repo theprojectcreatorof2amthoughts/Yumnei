@@ -56,8 +56,7 @@ jobs:
         run: |
           make -f Makefile.x86_64-smoke install-image
           rm -f qemu-monitor.sock qemu-smoke.log
-          qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -cdrom yumnei.iso \\
-            -drive file=yumnei-hdd.img,format=raw,if=ide,index=0 -boot d -serial file:qemu-smoke.log -monitor unix:qemu-monitor.sock,server,nowait -display none &
+          qemu-system-x86_64 -machine pc -cpu qemu64 -m 512M -cdrom yumnei.iso -drive file=yumnei-hdd.img,format=raw,if=ide,index=0 -boot d -serial file:qemu-smoke.log -monitor unix:qemu-monitor.sock,server,nowait -display none &
           qemu_pid=$!
           cleanup() { kill "$qemu_pid" 2>/dev/null || true; wait "$qemu_pid" 2>/dev/null || true; }
           trap cleanup EXIT
