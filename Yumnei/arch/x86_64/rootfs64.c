@@ -6,7 +6,6 @@
 #include <string.h>
 
 #define SECTOR_SIZE 512u
-#define ROOTFS_MAX_FILE (1024u * 1024u + 80u)
 
 static struct yn_ext2 rootfs;
 static uint32_t partition_lba,partition_sectors;
