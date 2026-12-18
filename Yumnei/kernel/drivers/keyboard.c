@@ -1,15 +1,9 @@
 #include "kernel/drivers/keyboard.h"
 #include "kernel/arch/io.h"
-#include "kernel/kernel/printk.h"
+#include "kernel/kernel/printk.h"\n#include "kernel/drivers/console.h"
 #include "kernel/irq/pic.h"
 #include "kernel/types.h"
 
-#define COM1_BASE       0x3F8u
-#define COM1_DATA       (COM1_BASE + 0u)
-#define COM1_STATUS     (COM1_BASE + 5u)
-
-#define UART_LSR_DATA   0x01u
-#define UART_LSR_THRE   0x20u
 #define PS2_DATA        0x60u
 #define PS2_STATUS      0x64u
 #define KEYBOARD_BUFFER_SIZE 128u
@@ -48,24 +42,6 @@ static const char shifted_scancode_map[128] = {
     [0x35] = '?',
 };
 
-static int serial_data_ready(void)
-{
-    return (inb(COM1_STATUS) & UART_LSR_DATA) != 0;
-}
-
-static int serial_transmit_ready(void)
-{
-    return (inb(COM1_STATUS) & UART_LSR_THRE) != 0;
-}
-
-static void serial_put_char(char c)
-{
-    while (!serial_transmit_ready()) {
-        asm volatile("pause");
-    }
-    outb(COM1_DATA, (uint8_t)c);
-}
-
 static bool ps2_wait_input_empty(void)
 {
     for (u32 timeout = 0; timeout < 100000u; ++timeout) {
@@ -98,7 +74,7 @@ static bool ps2_enable_keyboard(void)
         return false;
     }
     u8 controller_config = inb(PS2_DATA);
-    controller_config = (u8)((controller_config & (u8)~0x10u) | 0x01u);
+    controller_config = (u8)(controller_config & (u8)~0x11u);
 
     if (!ps2_wait_input_empty()) {
         return false;
@@ -201,7 +177,7 @@ void keyboard_init(void)
     }
 
     if (!ps2_enable_keyboard()) {
-        printk("[keyboard] PS/2 controller unavailable; serial input remains enabled");
+        printk("[keyboard] PS/2 controller unavailable; keyboard input disabled");
         return;
     }
     pic_unmask(1);
@@ -242,8 +218,7 @@ void kernel_read_line(char *dest_buf, uint32_t max_len)
         
         // Terminals send \r (Carriage Return) on Enter. Handle it and move to next line.
         if (c == '\n' || c == '\r') {
-            serial_put_char('\r');
-            serial_put_char('\n');
+            console_write("\\n");
             break;
         }
         
@@ -254,16 +229,14 @@ void kernel_read_line(char *dest_buf, uint32_t max_len)
                 dest_buf[length] = '\0';
                 
                 // Clear the character visually on the terminal screen
-                serial_put_char('\b');
-                serial_put_char(' ');
-                serial_put_char('\b');
+                console_write("\\b \\b");
             }
             continue;
         }
         
         // Accept printable characters
         if ((c >= ' ' || c == '\t') && length < max_len - 1u) {
-            serial_put_char(c); // ECHO: Print it immediately as they type!
+            console_write_char(c);
             dest_buf[length++] = c;
             dest_buf[length] = '\0';
         }
@@ -272,34 +245,15 @@ void kernel_read_line(char *dest_buf, uint32_t max_len)
     dest_buf[length] = '\0';
 }
 
-int keyboard_poll_char(void)
-{
-    u32 flags = keyboard_irq_save();
-    int c = keyboard_dequeue();
-    keyboard_irq_restore(flags);
-    if (c >= 0) {
-        return c;
-    }
 
-    if (serial_data_ready()) {
-        return (unsigned char)inb(COM1_DATA);
-    }
-    return -1;
+static int keyboard_poll_scancode(void) {
+    u8 status=inb(PS2_STATUS);
+    if((status&1u)==0) return -1;
+    u8 code=inb(PS2_DATA);
+    if(status&0x20u) return -1;
+    return ps2_translate_scancode(code);
 }
-
-char keyboard_getchar(void)
-{
-    u32 flags = keyboard_irq_save();
-    for (;;) {
-        int c = keyboard_dequeue();
-        if (c < 0 && serial_data_ready()) {
-            c = (unsigned char)inb(COM1_DATA);
-        }
-        if (c >= 0) {
-            keyboard_irq_restore(flags);
-            return (char)c;
-        }
-
-        asm volatile("sti; hlt; cli" : : : "memory");
-    }
+int keyboard_poll_char(void) { return keyboard_poll_scancode(); }
+char keyboard_getchar(void) {
+    for(;;) { int c=keyboard_poll_scancode(); if(c>=0) return (char)c; asm volatile("pause"); }
 }
