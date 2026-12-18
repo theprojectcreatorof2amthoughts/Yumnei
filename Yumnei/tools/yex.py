@@ -32,13 +32,13 @@ def build_yex(image: bytes, entry: int) -> bytes:
     header = HEADER.pack(
         b"YEX1", 1, HEADER.size, 1, 0, file_size,
         HEADER.size, len(image), file_size, 0, entry,
-        0, STACK_SIZE, b"\\0" * 12,
+        0, STACK_SIZE, b"\0" * 12,
     )
     return header + image
 
 
 def convert_elf64(raw: bytes) -> tuple[bytes, int]:
-    if len(raw) < 64 or raw[:4] != b"\\x7fELF":
+    if len(raw) < 64 or raw[:4] != b"\x7fELF":
         raise YexError("not an ELF file")
     ident = raw[:16]
     if ident[4] != 2 or ident[5] != 1 or ident[6] != 1:
@@ -97,7 +97,7 @@ def convert_pe32plus(raw: bytes) -> tuple[bytes, int]:
         raise YexError("not a PE executable")
     peoff = struct.unpack_from("<I", raw, 0x3c)[0]
     checked_range(peoff, 24, len(raw), "PE header")
-    if raw[peoff:peoff + 4] != b"PE\\0\\0":
+    if raw[peoff:peoff + 4] != b"PE\0\0":
         raise YexError("invalid PE signature")
     machine, section_count, _timestamp, _sym, _nsyms, opt_size, _chars = struct.unpack_from(
         "<HHIIIHH", raw, peoff + 4
@@ -133,11 +133,11 @@ def convert_pe32plus(raw: bytes) -> tuple[bytes, int]:
     occupied = bytearray(image_size)
     checked_range(0, headers_size, len(raw), "PE headers")
     image[:headers_size] = raw[:headers_size]
-    occupied[:headers_size] = b"\\1" * headers_size
+    occupied[:headers_size] = b"\1" * headers_size
     entry_executable = False
     for i in range(section_count):
         off = section_table + i * 40
-        name = raw[off:off + 8].split(b"\\0", 1)[0].decode("ascii", "replace")
+        name = raw[off:off + 8].split(b"\0", 1)[0].decode("ascii", "replace")
         virtual_size, rva, raw_size, raw_offset = struct.unpack_from("<IIII", raw, off + 8)
         characteristics = struct.unpack_from("<I", raw, off + 36)[0]
         span = max(virtual_size, raw_size)
@@ -148,7 +148,7 @@ def convert_pe32plus(raw: bytes) -> tuple[bytes, int]:
         checked_range(raw_offset, raw_size, len(raw), f"PE section {name!r}")
         if any(occupied[rva:rva + span]):
             raise YexError(f"PE section {name!r} overlaps another mapped region")
-        occupied[rva:rva + span] = b"\\1" * span
+        occupied[rva:rva + span] = b"\1" * span
         image[rva:rva + raw_size] = raw[raw_offset:raw_offset + raw_size]
         if characteristics & 0x20000000 and rva <= entry < rva + span:
             entry_executable = True
@@ -161,7 +161,7 @@ def convert_file(source: Path, destination: Path, fmt: str = "auto") -> None:
     raw = source.read_bytes()
     detected = fmt
     if detected == "auto":
-        if raw.startswith(b"\\x7fELF"):
+        if raw.startswith(b"\x7fELF"):
             detected = "elf"
         elif raw.startswith(b"MZ"):
             detected = "pe"
