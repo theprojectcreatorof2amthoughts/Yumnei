@@ -43,7 +43,7 @@ jobs:
       - name: Install boot and emulator tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential clang lld grub-common grub-pc-bin xorriso mtools e2fsprogs qemu-system-x86
+          sudo apt-get install -y build-essential gcc-multilib libc6-dev-i386 clang lld grub-common grub-pc-bin xorriso mtools e2fsprogs qemu-system-x86
       - name: Test ext2 and YEX format parsers
         working-directory: Yumnei
         run: make -f Makefile.x86_64-smoke test
@@ -75,7 +75,7 @@ jobs:
 
       - name: Build the 32-bit kernel and matching shell
         working-directory: Yumnei
-        run: make CC="clang --target=i686-elf" krnl.elf
+        run: make CC=gcc krnl.elf
 
       - name: Upload QEMU diagnostic log
         if: always()
