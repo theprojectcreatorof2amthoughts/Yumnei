@@ -86,5 +86,61 @@ class YPKGBuilderTests(unittest.TestCase):
                 ypkg.parse_config(config)
 
 
+    def test_conditional_else_does_not_run_error_branch_when_directory_exists(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "build").mkdir()
+            config = root / "ypkgconf.ypcf"
+            config.write_text(
+                '$pkgname "conditional"\\n'
+                '$usedir "build" #dir#\\n'
+                '$outpt "pkgbld" #otp#\\n'
+                '!if dir == 0 {\\n'
+                '    printf("missing build directory")\\n'
+                '    !errcd 1\\n'
+                '}\\n'
+                '!else {\\n'
+                '    !cont\\n'
+                '}\\n',
+                encoding="utf-8",
+            )
+            parsed = ypkg.parse_config(config)
+            self.assertEqual(parsed["usedir"], "build")
+
+    def test_directory_qualified_pkgup_rules_collect_from_project_root(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "build").mkdir()
+            (root / "yinclude").mkdir()
+            (root / "ylib").mkdir()
+            make_yex(root / "build" / "tool.yex")
+            (root / "yinclude" / "api.hly").write_text("header\\n")
+            (root / "ylib" / "libtool.a").write_bytes(b"archive")
+            config = root / "ypkgconf.ypcf"
+            config.write_text(
+                '$pkgname "multi-source"\\n'
+                '$version "1.0"\\n'
+                '$arch "x86_64"\\n'
+                '$usedir "build" #dir#\\n'
+                '$outpt "pkgbld" #otp#\\n'
+                '!if dir == 0 {\\n'
+                '    !errcd 1\\n'
+                '}\\n'
+                '!else {\\n'
+                '    !cont\\n'
+                '}\\n'
+                '!pkgup *.yex => "*otp*/multi.ypkg"\\n'
+                '!pkgup yinclude/*.hly => "*otp*/multi.ypkg"\\n'
+                '!pkgup ylib/*.a => "*otp*/multi.ypkg"\\n',
+                encoding="utf-8",
+            )
+            output = ypkg.build(config)
+            with tarfile.open(fileobj=io.BytesIO(output.read_bytes()[ypkg.HEADER.size:]), mode="r:gz") as archive:
+                self.assertEqual(
+                    set(archive.getnames()),
+                    {"ypkgmft.ymft", "exp/tool.yex", "ext/yinclude/api.hly", "ext/ylib/libtool.a"},
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
