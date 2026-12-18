@@ -48,46 +48,97 @@ def yex_arch(path):
 
 def parse_config(path):
     c={"name":path.stem.lower(),"version":"0.1.0","architecture":"any","description":"","dependencies":[],"usedir":"build","outpt":"pkgbld","rules":[]}
+    # Each frame stores the parent activity and the result of its !if test.
+    # !if dir == 0 means the directory is missing; !else is the existing-dir branch.
+    frames=[]
     active=True
-    for n,raw in enumerate(path.read_text(encoding="utf-8").splitlines(),1):
+    lines=path.read_text(encoding="utf-8").splitlines()
+    for n,raw in enumerate(lines,1):
         line=raw.strip()
-        if not line or line.startswith("#") or line == "}": continue
-        line = line[:-1].rstrip() if line.endswith("{") else line
-        m=re.fullmatch(r"\$(usedir|outpt|pkgname|version|arch|description|depends)\s+(.+?)(?:\s+#\w+#)?",line)
+        if not line or line.startswith("#"):
+            continue
+        opens=line.endswith("{")
+        if opens:
+            line=line[:-1].rstrip()
+
+        # A closed !if block may be followed by !else. If not, discard it.
+        if frames and frames[-1]["phase"]=="if_closed" and not line.startswith("!else"):
+            frames.pop()
+            active=frames[-1]["active"] if frames else True
+
+        m=re.fullmatch(r"!if\\s+(dir|otp)\\s*==\\s*0",line)
+        if m:
+            parent_active=active
+            variable=m.group(1)
+            exists=(path.parent/c["usedir"]).is_dir() if variable=="dir" else (path.parent/c["outpt"]).is_dir()
+            condition=not exists
+            active=parent_active and condition
+            frames.append({"parent":parent_active,"condition":condition,"phase":"if","active":active})
+            continue
+
+        if line.startswith("!else"):
+            if not frames or frames[-1]["phase"]!="if_closed":
+                fail(f"{path}:{n}: !else without a matching !if")
+            frame=frames[-1]
+            frame["phase"]="else"
+            active=frame["parent"] and not frame["condition"]
+            frame["active"]=active
+            continue
+
+        if line=="}":
+            if not frames:
+                fail(f"{path}:{n}: unmatched closing brace")
+            frame=frames[-1]
+            if frame["phase"]=="if":
+                frame["phase"]="if_closed"
+                active=frame["parent"]
+            elif frame["phase"]=="else":
+                frames.pop()
+                active=frames[-1]["active"] if frames else True
+            else:
+                fail(f"{path}:{n}: unexpected closing brace")
+            continue
+
+        if line=="!cont":
+            # Explicit continuation marker; preserve the current branch state.
+            continue
+
+        if not active:
+            continue
+
+        m=re.fullmatch(r"\\$(usedir|outpt|pkgname|version|arch|description|depends)\\s+(.+?)(?:\\s+#\\w+#)?",line)
         if m:
             key,val=m.groups(); val=unquote(val)
             key={"pkgname":"name","arch":"architecture"}.get(key,key)
-            if key=="dependencies": c[key]=[x.strip() for x in val.split(",") if x.strip()]
-            elif key=="depends": c["dependencies"]=[x.strip() for x in val.split(",") if x.strip()]
+            if key=="depends": c["dependencies"]=[x.strip() for x in val.split(",") if x.strip()]
             else: c[key]=val
             continue
-        m=re.fullmatch(r"!if\s+(dir|otp)\s*==\s*0",line)
-        if m:
-            variable=m.group(1)
-            checked=(path.parent/c["usedir"]).is_dir() if variable=="dir" else (path.parent/c["outpt"]).is_dir()
-            active=not checked
-            continue
-        if line.startswith("!else"): active=not active; continue
-        if line=="!cont": active=True; continue
+
         if line.startswith("!errcd "):
             code=int(line.split(None,1)[1])
             if code: fail(f"{path}:{n}: configuration returned error {code}")
             continue
-        if not active: continue
-        m=re.fullmatch(r"!cnvrt\s+(.+?)\s*->\s*\.yex",line)
+
+        m=re.fullmatch(r"!cnvrt\\s+(.+?)\\s*->\\s*\\.yex",line)
         if m:
             # YEX is machine code for Yumnei's ABI, not a renamed host executable.
             c.setdefault("conversions",[]).append(unquote(m.group(1))); continue
-        m=re.fullmatch(r"!pkgup\s+(.+?)\s*=>\s*(.+)",line)
+        m=re.fullmatch(r"!pkgup\\s+(.+?)\\s*=>\\s*(.+)",line)
         if m:
             c["rules"].append((m.group(1).strip(),unquote(m.group(2)))); continue
         if line.startswith("printf(") and line.endswith(")"):
             message=unquote(line[7:-1]).replace("*dir*",c["usedir"]).replace("*otp*",c["outpt"])
             print(message)
             continue
-        if line.startswith("!$ cln:"): continue
-        if line.startswith("rm -rf "): continue
+        if line.startswith("!$ cln:") or line.startswith("rm -rf "):
+            # Cleanup commands are deliberately not executed from package configs.
+            continue
         fail(f"{path}:{n}: unknown directive {line!r}")
+
+    if frames and frames[-1]["phase"]=="if_closed":
+        frames.pop()
+    if frames:
+        fail(f"{path}: unterminated conditional block")
     if c["architecture"] not in ARCHES: fail("architecture must be i686, x86_64, or any")
     if not re.fullmatch(r"[a-z0-9][a-z0-9+._-]*",c["name"]): fail("invalid package name")
     if not c["version"]: fail("package version is empty")
@@ -106,8 +157,29 @@ def build(config_path):
     files={}; records=[]
     if not c["rules"]: fail("configuration needs at least one !pkgup rule")
     for pattern,_output in c["rules"]:
-        matches=sorted(p for p in source.rglob("*") if p.is_file() and fnmatch.fnmatch(p.name,pattern))
-        if not matches: fail(f"no files match {pattern!r}")
+        # Bare patterns (for example *.yex) are relative to $usedir.
+        # Directory-qualified patterns (for example yinclude/*.hly or
+        # build/*.a) are relative to the project directory, with $usedir
+        # also accepted as a prefix for backwards compatibility.
+        pattern_path=PurePosixPath(pattern.replace("\\\\","/"))
+        search_roots=[source] if len(pattern_path.parts)==1 else [root,source]
+        found=set()
+        matches=[]
+        for search_root in search_roots:
+            for candidate in search_root.rglob("*"):
+                if not candidate.is_file() or candidate.is_symlink():
+                    continue
+                try:
+                    rel=candidate.relative_to(search_root).as_posix()
+                except ValueError:
+                    continue
+                if fnmatch.fnmatch(rel,pattern) or (len(pattern_path.parts)==1 and fnmatch.fnmatch(candidate.name,pattern)):
+                    resolved=candidate.resolve()
+                    if resolved not in found:
+                        found.add(resolved)
+                        matches.append(candidate)
+        matches=sorted(matches)
+        if not matches: fail(f"no files match {pattern!r} (searched relative to {root} and {source})")
         for p in matches:
             if p.is_symlink(): fail(f"symlinks are not packageable: {p}")
             suffix=p.suffix.lower()
