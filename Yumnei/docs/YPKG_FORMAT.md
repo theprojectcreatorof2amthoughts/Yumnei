@@ -1,73 +1,114 @@
-# Yumnei package format and YPT
+# YPKG v1 package format
 
-Yumnei packages use the `.ypkg` extension. The current reference format is
-**YPKG v1**, represented by a gzip-compressed tar archive. The package manager
-and archive format are independent of ELF, YEX, SetOS, and host package
-managers.
+YPKG builds distributable Yumnei packages from `ypkgconf.ypcf`. YPKG is a
+host-side build tool; YPT validates and installs the resulting package.
 
-## Archive layout
+## Container and archive layout
 
-Each archive contains exactly one `YUMNEI-PACKAGE.json` manifest and one
-`payload/<relative-path>` regular file for every manifest file record.
-Directories, symbolic links, hard links, devices, duplicate archive entries,
-and unlisted payload files are rejected.
+A `.ypkg` file has a 52-byte little-endian container header followed by a
+gzip-compressed tar archive. The header contains magic `YPKG`, container
+version 1, zero flags, a zero reserved manifest-length field, payload length,
+and SHA-256 of the complete tar payload.
 
-The manifest has this structure:
+The tar archive contains exactly:
 
-```json
-{
-  "format": "yumnei-ypkg",
-  "format_version": 1,
-  "name": "hello",
-  "version": "1.0.0",
-  "architecture": "x86_64",
-  "description": "Example Yumnei application",
-  "dependencies": [],
-  "files": [
-    {
-      "path": "exf/hello",
-      "sha256": "<64-character SHA-256 hex digest>",
-      "mode": 493
-    }
-  ]
-}
+```text
+GYY.ypkg
+|-- ypkgmft.ymft
+|-- exp/
+|   ^-- gyy.yex
+|-- ext/
+    |-- yinclude/
+    |   ^-- ytdio.hly
+    |   ^-- ytderr.hly
+    |   ^-- oxy.hly
+    |-- ylib/
+        ^-- libgyy.a
 ```
 
-File paths are relative POSIX paths. Absolute paths, parent traversal,
-backslashes, drive prefixes, duplicate paths, and symlink destinations are
-invalid. Each payload's SHA-256 digest is checked before installation.
-Supported architecture labels are `i686`, `x86_64`, and `any`.
+The manifest `ypkgmft.ymft` is UTF-8 JSON generated from the configuration.
+It declares package name, version, architecture, description, dependencies,
+and each payload's archive path, installation path, size, SHA-256, and mode.
+Payload checksums are verified by YPT before installation.
 
-## YPT commands
+## Installation mapping
 
-The current host-side reference tool, `tools/ypt.py`, supports:
+| Package path | Yumnei destination |
+|---|---|
+| `exp/<name>.yex` | `/exf/<name>.yex` |
+| `ext/yinclude/<file>` | `/ess/yinclude/<file>` |
+| `ext/ylib/<file>` | `/ess/ylib/<file>` |
 
-- `ypt.py pack DIRECTORY -o FILE.ypkg`
-- `ypt.py verify FILE.ypkg`
-- `ypt.py info FILE.ypkg`
-- `ypt.py ins FILE.ypkg --root ROOTFS`
-- `ypt.py ins PACKAGE_NAME --root ROOTFS --refresh`
-- `ypt.py remove PACKAGE_NAME --root ROOTFS`
-- `ypt.py list --root ROOTFS`
-- `ypt.py update --root ROOTFS --arch ARCH`
-- `ypt.py search TERM --root ROOTFS --arch ARCH`
-- `ypt.py upgrade --root ROOTFS --arch ARCH`
+YPT enforces these mappings; a manifest cannot redirect a payload to an
+arbitrary filesystem location. Supported architecture labels are `i686`,
+`x86_64`, and `any`. The current YEX v1 runtime is x86-64-only, so YPKG
+rejects YEX payloads for i686 packages.
 
-Repository indexes are fetched over HTTPS and verified with Ed25519 signatures
-against the configured trusted public key. Package downloads are checked
-against the signed index's size and SHA-256 metadata before archive validation.
-The package installer tracks file ownership, refuses to overwrite unowned
-files, rejects unsafe paths and symlinks, and attempts rollback if an install
-transaction fails.
+## Configuration
 
-## Native OS integration status
+The default configuration filename is `ypkgconf.ypcf`. Example:
 
-The host-side tool is not the native in-system YPT executable. The current
-kernel root filesystem path is read-only, YEX v1 has no file-write or network
-syscalls, and Raex is not yet attached to a process table or package-install
-syscall. Native YPT requires a writable VFS, process credentials, protected
-file operations, networking, and an architecture-neutral userland ABI.
+```text
+$pkgname "gyy"
+$version "1.0.0"
+$arch "x86_64"
+$description "GYY compiler"
+$depends "runtime-base"
+$usedir "build" #dir#
+$outpt "pkgbld" #otp#
 
-Package archives contain data only. Yumnei must not execute package-provided
-install scripts as root. The eventual native installer should validate,
-stage, commit, and roll back file operations through the VFS and Raex.
+!if dir == 0 {
+    printf("*dir* is not found!")
+    !errcd 1
+}
+!else {
+    !cont
+}
+
+!pkgup *.yex => "*otp*/GYY.ypkg"
+!pkgup *.hly => "*otp*/GYY.ypkg"
+!pkgup *.a => "*otp*/GYY.ypkg"
+```
+
+Supported configuration directives are `$pkgname`, `$version`, `$arch`,
+`$description`, `$depends`, `$usedir`, `$outpt`, `!if dir == 0`,
+`!if otp == 0`, `!else`, `!cont`, `!errcd`, `printf(...)`, `!cnvrt`,
+and `!pkgup`. The current builder accepts YEX files, `.hly`/C-family include
+files, and `.a`/ `.lib`/ `.so` libraries. All `!pkgup` rules in one config
+must name the same output package.
+
+YPKG does not execute shell commands from configuration files. The optional
+`!$ cln:` section is recognized as a cleanup marker, but its shell commands
+are not run by the builder.
+
+## YEX conversion limitation
+
+`!cnvrt _EXEC_ -> .yex` is recognized as a requested conversion, but arbitrary
+Windows/MSYS2 `.exe` files cannot be converted by renaming or wrapping them.
+YEX contains native Yumnei machine code and follows Yumnei's syscall ABI.
+Until a compiler emits YEX directly or a real source/compiler backend exists,
+YPKG rejects host `.exe`/`.com` inputs when conversion is requested. It can
+validate and package an already-built YEX executable.
+
+## Build and install YPKG on CLANG64
+
+From the `Yumnei/` source directory:
+
+```sh
+make ypkg
+make ypkg-test
+make ypkg-install
+ypkg build ypkgconf.ypcf
+ypkg info pkgbld/GYY.ypkg
+```
+
+The default host install prefix is `/clang64`, placing the command at
+`/clang64/bin/ypkg`. Override `PREFIX` or `BINDIR` when needed. These
+targets install the host-side builder; a future native Yumnei YPKG build will
+install its executable under `/exf`.
+
+## YPT compatibility
+
+YPT accepts the YPKG v1 container and maps its `exp/` and `ext/` payloads
+to the Yumnei filesystem destinations above. The older host-side YPT package
+format remains readable for existing test fixtures and packages.
