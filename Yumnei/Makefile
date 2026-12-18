@@ -3,7 +3,7 @@ BUILD_DIR = build
 ROOTFS_DIR ?= build/rootfs
 YPKG_EXAMPLE = build/packages/hello-1.0.0.ypkg
 
-.PHONY: all v21 install-image disk-image run run-iso run-disk-image x86_64-smoke x86_64-run clean rootfs package-example test-ypt
+.PHONY: all v21 install-image disk-image run run-iso run-disk-image x86_64-smoke x86_64-run clean rootfs package-example test-ypt test-edfl test-raex test
 
 all: v21
 v21: install-image
