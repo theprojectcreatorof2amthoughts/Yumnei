@@ -102,8 +102,8 @@ ypkg build ypkgconf.ypcf
 ypkg info pkgbld/GYY.ypkg
 ```
 
-The default host install prefix is `/clang64`, placing the command at
-`/clang64/bin/ypkg`. Override `PREFIX` or `BINDIR` when needed. These
+The default host install location is `/bin/ypkg` in the CLANG64 environment.
+Override `BINDIR` when needed. These
 targets install the host-side builder; a future native Yumnei YPKG build will
 install its executable under `/exf`.
 
