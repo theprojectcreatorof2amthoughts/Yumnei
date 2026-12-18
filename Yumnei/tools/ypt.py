@@ -61,8 +61,8 @@ def read_manifest(raw: bytes) -> dict:
     for key in ("name", "version", "architecture", "files"):
         if key not in data:
             fail(f"manifest is missing {key!r}")
-    if not isinstance(data["name"], str) or not data["name"] or
-            any(not (c.islower() or c.isdigit() or c in "-+._") for c in data["name"]):
+    if (not isinstance(data["name"], str) or not data["name"] or
+            any(not (c.islower() or c.isdigit() or c in "-+._") for c in data["name"])):
         fail("invalid package name")
     if not isinstance(data["version"], str) or not data["version"]:
         fail("invalid package version")
