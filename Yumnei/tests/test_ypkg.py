@@ -92,16 +92,16 @@ class YPKGBuilderTests(unittest.TestCase):
             (root / "build").mkdir()
             config = root / "ypkgconf.ypcf"
             config.write_text(
-                '$pkgname "conditional"\\n'
-                '$usedir "build" #dir#\\n'
-                '$outpt "pkgbld" #otp#\\n'
-                '!if dir == 0 {\\n'
-                '    printf("missing build directory")\\n'
-                '    !errcd 1\\n'
-                '}\\n'
-                '!else {\\n'
-                '    !cont\\n'
-                '}\\n',
+                '$pkgname "conditional"\n'
+                '$usedir "build" #dir#\n'
+                '$outpt "pkgbld" #otp#\n'
+                '!if dir == 0 {\n'
+                '    printf("missing build directory")\n'
+                '    !errcd 1\n'
+                '}\n'
+                '!else {\n'
+                '    !cont\n'
+                '}\n',
                 encoding="utf-8",
             )
             parsed = ypkg.parse_config(config)
@@ -114,24 +114,24 @@ class YPKGBuilderTests(unittest.TestCase):
             (root / "yinclude").mkdir()
             (root / "ylib").mkdir()
             make_yex(root / "build" / "tool.yex")
-            (root / "yinclude" / "api.hly").write_text("header\\n")
+            (root / "yinclude" / "api.hly").write_text("header\n")
             (root / "ylib" / "libtool.a").write_bytes(b"archive")
             config = root / "ypkgconf.ypcf"
             config.write_text(
-                '$pkgname "multi-source"\\n'
-                '$version "1.0"\\n'
-                '$arch "x86_64"\\n'
-                '$usedir "build" #dir#\\n'
-                '$outpt "pkgbld" #otp#\\n'
-                '!if dir == 0 {\\n'
-                '    !errcd 1\\n'
-                '}\\n'
-                '!else {\\n'
-                '    !cont\\n'
-                '}\\n'
-                '!pkgup *.yex => "*otp*/multi.ypkg"\\n'
-                '!pkgup yinclude/*.hly => "*otp*/multi.ypkg"\\n'
-                '!pkgup ylib/*.a => "*otp*/multi.ypkg"\\n',
+                '$pkgname "multi-source"\n'
+                '$version "1.0"\n'
+                '$arch "x86_64"\n'
+                '$usedir "build" #dir#\n'
+                '$outpt "pkgbld" #otp#\n'
+                '!if dir == 0 {\n'
+                '    !errcd 1\n'
+                '}\n'
+                '!else {\n'
+                '    !cont\n'
+                '}\n'
+                '!pkgup *.yex => "*otp*/multi.ypkg"\n'
+                '!pkgup yinclude/*.hly => "*otp*/multi.ypkg"\n'
+                '!pkgup ylib/*.a => "*otp*/multi.ypkg"\n',
                 encoding="utf-8",
             )
             output = ypkg.build(config)
