@@ -49,7 +49,8 @@ def parse_config(path):
     active=True
     for n,raw in enumerate(path.read_text(encoding="utf-8").splitlines(),1):
         line=raw.strip()
-        if not line or line.startswith("#"): continue
+        if not line or line.startswith("#") or line == "}": continue
+        line = line[:-1].rstrip() if line.endswith("{") else line
         m=re.fullmatch(r"\$(usedir|outpt|pkgname|version|arch|description|depends)\s+(.+?)(?:\s+#\w+#)?",line)
         if m:
             key,val=m.groups(); val=unquote(val)
@@ -59,8 +60,12 @@ def parse_config(path):
             else: c[key]=val
             continue
         m=re.fullmatch(r"!if\s+(dir|otp)\s*==\s*0",line)
-        if m: active=False; continue
-        if line.startswith("!else"): active=True; continue
+        if m:
+            variable=m.group(1)
+            checked=(path.parent/c["usedir"]).is_dir() if variable=="dir" else (path.parent/c["outpt"]).is_dir()
+            active=not checked
+            continue
+        if line.startswith("!else"): active=not active; continue
         if line=="!cont": active=True; continue
         if line.startswith("!errcd "):
             code=int(line.split(None,1)[1])
@@ -74,6 +79,10 @@ def parse_config(path):
         m=re.fullmatch(r"!pkgup\s+(.+?)\s*=>\s*(.+)",line)
         if m:
             c["rules"].append((m.group(1).strip(),unquote(m.group(2)))); continue
+        if line.startswith("printf(") and line.endswith(")"):
+            message=unquote(line[7:-1]).replace("*dir*",c["usedir"]).replace("*otp*",c["outpt"])
+            print(message)
+            continue
         if line.startswith("!$ cln:"): continue
         if line.startswith("rm -rf "): continue
         fail(f"{path}:{n}: unknown directive {line!r}")
@@ -88,6 +97,10 @@ def build(config_path):
     root=config_path.parent
     source=(root/c["usedir"]).resolve()
     if not source.is_dir(): fail(f"input directory not found: {source}")
+    if c.get("conversions"):
+        host_bins=[p for p in source.rglob("*") if p.is_file() and p.suffix.lower() in (".exe",".com")]
+        if host_bins:
+            fail("cannot convert a host .exe/.com into YEX: YEX requires Yumnei-native machine code and its syscall ABI; compile the source for YEX first")
     files={}; records=[]
     if not c["rules"]: fail("configuration needs at least one !pkgup rule")
     for pattern,_output in c["rules"]:
@@ -111,7 +124,14 @@ def build(config_path):
             records.append({"archive_path":arc,"install_path":dest,"size":len(data),"sha256":hashlib.sha256(data).hexdigest(),"mode":493 if arc.startswith("exp/") else 420})
     manifest={"format":"yumnei-ypkg","format_version":1,"name":c["name"],"version":c["version"],"architecture":c["architecture"],"description":c["description"],"dependencies":c["dependencies"],"files":sorted(records,key=lambda x:x["archive_path"])}
     output_dir=(root/c["outpt"]).resolve(); output_dir.mkdir(parents=True,exist_ok=True)
-    output=output_dir/(c["name"]+"-"+c["version"]+".ypkg")
+    requested=[target for _pattern,target in c["rules"]]
+    if len(set(requested))>1: fail("all !pkgup rules must target the same .ypkg output")
+    target=requested[0].replace("*otp*",str(output_dir))
+    output=Path(target)
+    if not output.is_absolute(): output=(root/output).resolve()
+    if output.suffix!=".ypkg": fail("!pkgup output must end in .ypkg")
+    if output_dir!=output.parent and output_dir not in output.parents:
+        fail("!pkgup output must remain inside the configured output directory")
     buffer=io.BytesIO()
     with tarfile.open(fileobj=buffer,mode="w:gz") as tar:
         raw=json.dumps(manifest,indent=2,sort_keys=True).encode()
