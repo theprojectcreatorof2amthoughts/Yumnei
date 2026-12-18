@@ -80,6 +80,16 @@ static char keyboard_read_char(void)
         __asm__ volatile("pause");
     }
 }
+static int string_equal_ci(const char *a,const char *b)
+{
+    while (*a && *b) {
+        char x=*a++, y=*b++;
+        if (x>='A'&&x<='Z') x=(char)(x+('a'-'A'));
+        if (y>='A'&&y<='Z') y=(char)(y+('a'-'A'));
+        if (x!=y) return 0;
+    }
+    return *a==*b;
+}
 static uint32_t read_le32(const uint8_t *p){
     return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);
 }
@@ -183,7 +193,10 @@ static void shell_help(void){
     console_write("  lsf <file>            print a file with line numbers\n");
     console_write("  ./<program>           execute an installed YEX program\n");
     console_write("  whoami, uname         show session and system identity\n");
+    console_write("  echo                  print text\n");
+    console_write("  clear                 clear the screen\n");
     console_write("  help                  show this help\n");
+    console_write("  exit                  keep the system shell running\n");
 }
 static void shell_list(const char *path){
     if(yn_rootfs_list(path,list_entry,NULL)!=0)console_write("ls: cannot read directory\n");
@@ -260,7 +273,7 @@ static void shell_loop(void){
             if((uint8_t)ch>=32u&&pos<SHELL_LINE_MAX-1u){line[pos++]=ch;console_write_char(ch);}
         }
         int argc=tokenize(line,argv);if(!argc)continue;
-        if(!strcmp(argv[0],"help"))shell_help();
+        if(!string_equal_ci(argv[0],"help"))shell_help();
         else if(!strcmp(argv[0],"ls")){const char *p=argc>1?shell_resolve_home(argv[1],expanded_path,sizeof(expanded_path)):yn_rootfs_cwd();if(p)shell_list(p);else console_write("ls: path too long\n");}
         else if(!strcmp(argv[0],"lsf")){const char *p=argc==2?shell_resolve_home(argv[1],expanded_path,sizeof(expanded_path)):NULL;if(!p)console_write("Usage: lsf <file>\n");else shell_list_file(p);}
         else if(!strcmp(argv[0],"whoami"))console_write("root\n");
