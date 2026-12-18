@@ -138,14 +138,14 @@ class YumneiPackageManagerTests(unittest.TestCase):
             header = struct.pack(
                 "<4sHHHHQQQQQQII12s",
                 b"YEX1", 1, 80, 1, 0, 81, 80, 1, 81, 0, 0,
-                0, 65536, b"\\0" * 12,
+                0, 65536, b"\0" * 12,
             )
-            (build / "hello.yex").write_bytes(header + b"\\xc3")
+            (build / "hello.yex").write_bytes(header + b"\xc3")
             config = temp / "ypkgconf.ypcf"
             config.write_text(
-                '$pkgname "hello-yex"\\n$version "1.0"\\n$arch "x86_64"\\n'
-                '$usedir "build" #dir#\\n$outpt "pkgbld" #otp#\\n'
-                '!pkgup *.yex => "*otp*/hello.ypkg"\\n',
+                '$pkgname "hello-yex"\n$version "1.0"\n$arch "x86_64"\n'
+                '$usedir "build" #dir#\n$outpt "pkgbld" #otp#\n'
+                '!pkgup *.yex => "*otp*/hello.ypkg"\n',
                 encoding="utf-8",
             )
             self.run_tool(YPKG, "build", config)
@@ -154,7 +154,7 @@ class YumneiPackageManagerTests(unittest.TestCase):
             self.run_tool(MKROOTFS, root)
             self.run_tool(YPT, "verify", archive)
             self.run_tool(YPT, "ins", archive, "--root", root)
-            self.assertEqual((root / "exf/hello.yex").read_bytes(), header + b"\\xc3")
+            self.assertEqual((root / "exf/hello.yex").read_bytes(), header + b"\xc3")
 
 
 if __name__ == "__main__":
