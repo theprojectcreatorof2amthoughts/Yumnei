@@ -11,6 +11,7 @@ on:
       - "Yumnei/packages/**"
       - "Yumnei/Makefile"
       - "Yumnei/docs/YUMNEI_OS_LAYOUT.md"
+      - "Yumnei/docs/YPKG_FORMAT.md"
       - ".github/workflows/yumnei-os-tools.yml"
   pull_request:
     paths:
@@ -34,10 +35,13 @@ jobs:
           python-version: "3.x"
       - name: Compile Yumnei bootstrap tools
         working-directory: Yumnei
-        run: python3 -m py_compile tools/ypt.py tools/mkrootfs.py tools/yumn-ins.py tools/wifi-manager.py tools/import_ca_bundle.py
+        run: python3 -m py_compile tools/ypt.py tools/ypkg.py tools/mkrootfs.py tools/yumn-ins.py tools/wifi-manager.py tools/import_ca_bundle.py
       - name: Test package manager
         working-directory: Yumnei
         run: make test-ypt
+      - name: Test YPKG configuration builder
+        working-directory: Yumnei
+        run: make ypkg-test
       - name: Test Wi-Fi profile store
         working-directory: Yumnei
         run: python3 -m unittest discover -s tests -p 'test_wifi_manager.py'
