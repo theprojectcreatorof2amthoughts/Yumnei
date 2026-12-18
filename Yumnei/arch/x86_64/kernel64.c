@@ -30,26 +30,50 @@ void yn_console_write(const char *data,size_t length){if(!data)return;for(size_t
 #define COM1_DATA 0x3F8u
 #define COM1_STATUS 0x3FDu
 static bool keyboard_shift,keyboard_caps,keyboard_extended;
-static const char keyboard_map[128]={
-[0x02]='1',[0x03]='2',[0x04]='3',[0x05]='4',[0x06]='5',[0x07]='6',[0x08]='7',[0x09]='8',[0x0A]='9',[0x0B]='0',
-[0x0C]='-',[0x0D]='=',[0x0E]='\\b',[0x0F]='\\t',[0x10]='q',[0x11]='w',[0x12]='e',[0x13]='r',[0x14]='t',[0x15]='y',
-[0x16]='u',[0x17]='i',[0x18]='o',[0x19]='p',[0x1A]='[',[0x1B]=']',[0x1C]='\\n',[0x1E]='a',[0x1F]='s',[0x20]='d',
-[0x21]='f',[0x22]='g',[0x23]='h',[0x24]='j',[0x25]='k',[0x26]='l',[0x27]=';',[0x28]='\\'',[0x29]='`',[0x2B]='\\\\',
-[0x2C]='z',[0x2D]='x',[0x2E]='c',[0x2F]='v',[0x30]='b',[0x31]='n',[0x32]='m',[0x33]=',',[',[0x34]='.',[0x35]='/',[0x39]=' '};
-static const char keyboard_shift_map[128]={
-[0x02]='!',[0x03]='@',[0x04]='#',[0x05]='$',[0x06]='%',[0x07]='^',[0x08]='&',[0x09]='*',[0x0A]='(',[0x0B]=')',
-[0x0C]='_',[0x0D]='+',[0x1A]='{',[0x1B]='}',[0x27]=':',[0x28]='"',[0x29]='~',[0x2B]='|',[0x33]='<',[0x34]='>',[0x35]='?'};
-static int keyboard_translate(uint8_t code){
-if(code==0xE0u||code==0xE1u){keyboard_extended=true;return -1;}
-if(keyboard_extended){keyboard_extended=false;return -1;}
-if(code==0x2Au||code==0x36u){keyboard_shift=true;return -1;}
-if(code==0xAAu||code==0xB6u){keyboard_shift=false;return -1;}
-if(code==0x3Au){keyboard_caps=!keyboard_caps;return -1;}
-if(code&0x80u)return -1;
-char c=keyboard_map[code];
-if(c>='a'&&c<='z'){if(keyboard_shift!=keyboard_caps)c=(char)(c-('a'-'A'));}
-else if(keyboard_shift&&keyboard_shift_map[code])c=keyboard_shift_map[code];
-return c?(unsigned char)c:-1;
+static const char keyboard_map[128] = {
+    [0x02]='1',[0x03]='2',[0x04]='3',[0x05]='4',[0x06]='5',
+    [0x07]='6',[0x08]='7',[0x09]='8',[0x0A]='9',[0x0B]='0',
+    [0x0C]='-',[0x0D]='=',[0x0E]='\b',[0x0F]='\t',
+    [0x10]='q',[0x11]='w',[0x12]='e',[0x13]='r',[0x14]='t',
+    [0x15]='y',[0x16]='u',[0x17]='i',[0x18]='o',[0x19]='p',
+    [0x1A]='[',[0x1B]=']',[0x1C]='\n',
+    [0x1E]='a',[0x1F]='s',[0x20]='d',[0x21]='f',[0x22]='g',
+    [0x23]='h',[0x24]='j',[0x25]='k',[0x26]='l',[0x27]=';',
+    [0x28]='\'',[0x29]=0x60,[0x2B]='\\',
+    [0x2C]='z',[0x2D]='x',[0x2E]='c',[0x2F]='v',[0x30]='b',
+    [0x31]='n',[0x32]='m',[0x33]=',',[0x34]='.',[0x35]='/',
+    [0x39]=' '
+};
+static const char keyboard_shift_map[128] = {
+    [0x02]='!',[0x03]='@',[0x04]='#',[0x05]='$',[0x06]='%',
+    [0x07]='^',[0x08]='&',[0x09]='*',[0x0A]='(',[0x0B]=')',
+    [0x0C]='_',[0x0D]='+',[0x1A]='{',[0x1B]='}',[0x27]=':',
+    [0x28]='"',[0x29]='~',[0x2B]='|',[0x33]='<',[0x34]='>',
+    [0x35]='?'
+};
+static int keyboard_translate(uint8_t code)
+{
+    if (code == 0xE0u || code == 0xE1u) {
+        keyboard_extended = true;
+        return -1;
+    }
+    if (keyboard_extended) {
+        keyboard_extended = false;
+        return -1;
+    }
+    if (code == 0x2Au || code == 0x36u) { keyboard_shift = true; return -1; }
+    if (code == 0xAAu || code == 0xB6u) { keyboard_shift = false; return -1; }
+    if (code == 0x3Au) { keyboard_caps = !keyboard_caps; return -1; }
+    if (code & 0x80u) return -1;
+
+    char c = keyboard_map[code];
+    if (c >= 'a' && c <= 'z') {
+        if (keyboard_shift != keyboard_caps)
+            c = (char)(c - ('a' - 'A'));
+    } else if (keyboard_shift && keyboard_shift_map[code]) {
+        c = keyboard_shift_map[code];
+    }
+    return c ? (unsigned char)c : -1;
 }
 static bool keyboard_wait_input_empty(void){for(uint32_t i=0;i<100000u;i++){if((inb(PS2_STATUS)&2u)==0)return true;__asm__ volatile("pause");}return false;}
 static void keyboard_init(void){
